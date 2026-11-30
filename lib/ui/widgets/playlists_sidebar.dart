@@ -928,15 +928,8 @@ class _PlaylistRowState extends State<_PlaylistRow> {
     return Container(
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(6),
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            primary.withValues(alpha: 0.45),
-            primary.withValues(alpha: 0.15),
-            theme.colorScheme.surfaceContainer,
-          ],
-        ),
+        // Card plana (sin degradado), con un tinte sutil del acento.
+        color: primary.withValues(alpha: 0.18),
       ),
       child: Icon(Icons.favorite_rounded, size: 18, color: primary),
     );
@@ -982,15 +975,8 @@ class _PlaylistGridCellState extends State<_PlaylistGridCell> {
     return Container(
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(10),
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            primary.withValues(alpha: 0.50),
-            primary.withValues(alpha: 0.18),
-            theme.colorScheme.surfaceContainer,
-          ],
-        ),
+        // Card plana (sin degradado), con un tinte sutil del acento.
+        color: primary.withValues(alpha: 0.18),
       ),
       child: Icon(Icons.favorite_rounded, size: 32, color: primary),
     );

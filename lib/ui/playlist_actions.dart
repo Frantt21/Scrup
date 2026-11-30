@@ -390,15 +390,8 @@ class _PlaylistOptionCellState extends State<_PlaylistOptionCell> {
     return Container(
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(10),
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            primary.withValues(alpha: 0.50),
-            primary.withValues(alpha: 0.18),
-            theme.colorScheme.surfaceContainer,
-          ],
-        ),
+        // Card plana (sin degradado), con un tinte sutil del acento.
+        color: primary.withValues(alpha: 0.18),
       ),
       child: Icon(Icons.favorite_rounded, size: 30, color: primary),
     );
