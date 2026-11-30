@@ -792,7 +792,7 @@ class _ArtistDetailViewState extends State<ArtistDetailView> {
                 ),
               ),
             ),
-            const SizedBox(
+            SizedBox(
               // Portada 140 + título (1 línea) + año.
               height: 186,
               child: _DragScroll(
