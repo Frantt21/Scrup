@@ -35,6 +35,18 @@ class _DownloadsDialogState extends State<DownloadsDialog> {
 
 
   Future<_TabsData>? _tabsFuture;
+  bool _started = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Arranca la carga la primera vez que hay Localizations/Theme disponibles
+    // (en initState todavía no se puede leer AppLocalizations desde context).
+    // Sin esto _tabsFuture queda null y el diálogo mostraba SIEMPRE vacío.
+    if (_started) return;
+    _started = true;
+    _tabsFuture = _buildTabs();
+  }
 
   // Resolución de artworks en caliente: memo url → FileImage decodificado.
   // El listado vive en un ListView virtualizado: al scrollear cada fila que
@@ -282,6 +294,9 @@ class _DownloadsDialogState extends State<DownloadsDialog> {
     Map<String, CachedTrackRow> meta = const {};
     List<Playlist> playlists = const [];
     final membership = <String, Set<int>>{};
+    // Si la consulta de membresías falla no podemos distinguir caché de
+    // descarga: en ese caso se muestra TODO el caché (degradación previa).
+    var membershipKnown = false;
     try {
       files = await widget.cache.cachedTracks();
     } catch (e) {
@@ -297,10 +312,17 @@ class _DownloadsDialogState extends State<DownloadsDialog> {
           membership.putIfAbsent(t, () => {}).add(pl.id);
         }
       }
+      membershipKnown = true;
     } catch (e) {
       debugPrint('[downloads] DB falló: $e');
     }
-    final list = files ?? const <CachedTrackFile>[];
+    // Descarga REAL = archivo en caché que además pertenece a alguna
+    // playlist. El caché también guarda pistas sueltas reproducidas fuera de
+    // playlists (prefetch/crossfade); esas NO son descargas y no se listan.
+    final list = [
+      for (final f in files ?? const <CachedTrackFile>[])
+        if (!membershipKnown || membership.containsKey(f.videoId)) f,
+    ];
 
     final all = _TabData(
       id: _allTab,
