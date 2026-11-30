@@ -918,14 +918,14 @@ class _PlaylistDetailViewState extends State<PlaylistDetailView>
                                 // → activo al entrar al screen).
                                 style: FilledButton.styleFrom(
                                   disabledBackgroundColor:
-                                      _ambientColor ?? Colors.white,
+                                      _ambientColor ?? kDefaultAccent,
                                   disabledForegroundColor: _onAccent(
-                                    _ambientColor ?? Colors.white,
+                                    _ambientColor ?? kDefaultAccent,
                                   ).withValues(alpha: 0.6),
                                   backgroundColor:
-                                      _ambientColor ?? Colors.white,
+                                      _ambientColor ?? kDefaultAccent,
                                   foregroundColor: _onAccent(
-                                    _ambientColor ?? Colors.white,
+                                    _ambientColor ?? kDefaultAccent,
                                   ),
                                   minimumSize: const Size(0, 44),
                                 ),
@@ -939,14 +939,14 @@ class _PlaylistDetailViewState extends State<PlaylistDetailView>
                                     : _playShuffled,
                                 style: IconButton.styleFrom(
                                   disabledBackgroundColor:
-                                      _ambientColor ?? Colors.white,
+                                      _ambientColor ?? kDefaultAccent,
                                   disabledForegroundColor: _onAccent(
-                                    _ambientColor ?? Colors.white,
+                                    _ambientColor ?? kDefaultAccent,
                                   ).withValues(alpha: 0.6),
                                   backgroundColor:
-                                      _ambientColor ?? Colors.white,
+                                      _ambientColor ?? kDefaultAccent,
                                   foregroundColor: _onAccent(
-                                    _ambientColor ?? Colors.white,
+                                    _ambientColor ?? kDefaultAccent,
                                   ),
                                   minimumSize: const Size(44, 44),
                                 ),
@@ -959,9 +959,9 @@ class _PlaylistDetailViewState extends State<PlaylistDetailView>
                                     ? null
                                     : _downloadAllTracks,
                                 style: IconButton.styleFrom(
-                                  backgroundColor: _ambientColor ?? Colors.white,
+                                  backgroundColor: _ambientColor ?? kDefaultAccent,
                                   foregroundColor: _onAccent(
-                                    _ambientColor ?? Colors.white,
+                                    _ambientColor ?? kDefaultAccent,
                                   ),
                                   minimumSize: const Size(44, 44),
                                 ),
@@ -1717,6 +1717,14 @@ class _PlaylistDetailViewState extends State<PlaylistDetailView>
                                         0,
                                         _heroControlHeight,
                                       ),
+                                      // Acento de la PLAYLIST (no el
+                                      // `primary` del tema, que sigue al de
+                                      // la canción en reproducción).
+                                      backgroundColor:
+                                          _ambientColor ?? kDefaultAccent,
+                                      foregroundColor: _onAccent(
+                                        _ambientColor ?? kDefaultAccent,
+                                      ),
                                     ),
                                     icon: const Icon(Icons.play_arrow_rounded),
                                     label: Text(l10n.play),
@@ -1727,9 +1735,9 @@ class _PlaylistDetailViewState extends State<PlaylistDetailView>
                                         : _playShuffled,
                                     style: IconButton.styleFrom(
                                       backgroundColor:
-                                          _ambientColor ?? Colors.white,
+                                          _ambientColor ?? kDefaultAccent,
                                       foregroundColor: _onAccent(
-                                        _ambientColor ?? Colors.white,
+                                        _ambientColor ?? kDefaultAccent,
                                       ),
                                       fixedSize: const Size(
                                         _heroControlHeight,
@@ -1750,9 +1758,9 @@ class _PlaylistDetailViewState extends State<PlaylistDetailView>
                                         : _downloadAllTracks,
                                     style: IconButton.styleFrom(
                                       backgroundColor:
-                                          _ambientColor ?? Colors.white,
+                                          _ambientColor ?? kDefaultAccent,
                                       foregroundColor: _onAccent(
-                                        _ambientColor ?? Colors.white,
+                                        _ambientColor ?? kDefaultAccent,
                                       ),
                                       fixedSize: const Size(
                                         _heroControlHeight,

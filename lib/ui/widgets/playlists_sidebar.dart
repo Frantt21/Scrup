@@ -14,6 +14,7 @@ import '../../services/palette_cache_store.dart';
 import '../../services/ytmusic_service.dart' show YtmAlbum;
 import '../playback.dart';
 import '../playlist_actions.dart';
+import '../theme_controller.dart' show kDefaultAccent;
 import 'context_menu_item.dart';
 import 'cover_image.dart';
 import 'create_playlist_dialog.dart';
@@ -41,7 +42,10 @@ Color playlistAccent(BuildContext context, Playlist playlist, ThemeData theme) {
     final accent = trio == null ? null : ArtworkPaletteService.accentFromTrio(trio);
     if (accent != null) return accent;
   }
-  return theme.colorScheme.primary;
+  // Sin paleta en caché se usa el acento por defecto de la APP, nunca
+  // `colorScheme.primary`: ese sigue al acento de la canción en reproducción
+  // (ThemeController) y teñiría la playlist con el color de otra pista.
+  return kDefaultAccent;
 }
 
 /// Sección visible en la biblioteca lateral de escritorio.

@@ -1,0 +1,275 @@
+name: Release
+
+# Publica una release al empujar un tag vX.Y.Z (la versión debe coincidir con
+# `version:` de pubspec.yaml) o manualmente desde Actions (workflow_dispatch),
+# usando la versión de pubspec como tag.
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  version:
+    name: Versión
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      build: ${{ steps.v.outputs.build }}
+      tag: ${{ steps.v.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - id: v
+        name: Leer versión de pubspec.yaml
+        run: |
+          set -euo pipefail
+          line="$(grep -E '^version:' pubspec.yaml | head -n1 | awk '{print $2}')"
+          version="${line%%+*}"
+          if [ "$line" = "$version" ]; then
+            build="0"
+          else
+            build="${line#*+}"
+          fi
+          if [ -z "$version" ]; then
+            echo "No se pudo leer la versión de pubspec.yaml" >&2
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "build=$build" >> "$GITHUB_OUTPUT"
+          echo "tag=v$version" >> "$GITHUB_OUTPUT"
+          echo "Versión: $version (build $build) → tag v$version"
+
+      - name: Validar tag contra pubspec
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          set -euo pipefail
+          expected="v${{ steps.v.outputs.version }}"
+          if [ "${GITHUB_REF_NAME}" != "$expected" ]; then
+            echo "El tag ${GITHUB_REF_NAME} no coincide con pubspec.yaml ($expected)." >&2
+            echo "Sube la versión en pubspec.yaml o crea el tag correcto." >&2
+            exit 1
+          fi
+
+  android:
+    name: Android (APK)
+    needs: version
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Dependencias
+        run: flutter pub get
+
+      - name: Construir APK
+        run: flutter build apk --release
+
+      - name: Renombrar artifact
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          cp build/app/outputs/flutter-apk/app-release.apk \
+            "dist/Scrup-${{ needs.version.outputs.version }}-android.apk"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android
+          path: dist/*.apk
+          if-no-files-found: error
+
+  linux:
+    name: Linux (Flatpak + AppImage)
+    needs: version
+    # 22.04: glibc más antiguo → el binario/Flatpak arranca en más distros.
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Dependencias del sistema
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev \
+            libstdc++-12-dev xz-utils file wget curl \
+            flatpak flatpak-builder patch squashfs-tools \
+            libfuse2 libglib2.0-bin librsvg2-common desktop-file-utils
+
+      - name: Dependencias Flutter
+        run: flutter pub get
+
+      - name: Bundle Linux (release)
+        run: flutter build linux --release
+
+      - name: Sidecars (yt-dlp + ffmpeg) dentro del bundle
+        run: |
+          set -euo pipefail
+          bash tool/fetch_binaries.sh
+          BUNDLE=build/linux/x64/release/bundle
+          rm -rf "$BUNDLE/tools"
+          mkdir -p "$BUNDLE/tools"
+          cp -f bin/linux/yt-dlp "$BUNDLE/tools/"
+          cp -f bin/linux/deno "$BUNDLE/tools/" 2>/dev/null || true
+          cp -a bin/linux/ffmpeg "$BUNDLE/tools/"
+          chmod +x "$BUNDLE/tools/yt-dlp" \
+            "$BUNDLE/tools/ffmpeg/ffmpeg" "$BUNDLE/tools/ffmpeg/ffprobe"
+          [ -f "$BUNDLE/tools/deno" ] && chmod +x "$BUNDLE/tools/deno" || true
+
+      # ── Flatpak ────────────────────────────────────────────────────────────
+      - name: Runtime Flatpak
+        run: |
+          set -euo pipefail
+          flatpak remote-add --user --if-not-exists flathub \
+            https://dl.flathub.org/repo/flathub.flatpakrepo
+          flatpak install --user -y flathub org.gnome.Platform//50 org.gnome.Sdk//50
+
+      - name: Construir Flatpak
+        run: |
+          set -euo pipefail
+          flatpak-builder --user --force-clean --disable-rofiles-fuse \
+            --repo=build/flatpak-repo build/flatpak \
+            linux/flatpak/com.scrup.scrup.yml
+          mkdir -p release
+          # El nombre debe seguir terminando en .flatpak: es el asset que
+          # busca install-linux.sh.
+          flatpak build-bundle \
+            --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo \
+            build/flatpak-repo release/com.scrup.scrup.flatpak \
+            com.scrup.scrup master
+
+      # ── AppImage ───────────────────────────────────────────────────────────
+      - name: Construir AppImage
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: '1'
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          BUNDLE=build/linux/x64/release/bundle
+          APPDIR="$PWD/AppDir"
+          rm -rf "$APPDIR"
+          mkdir -p "$APPDIR/usr/bin" \
+            "$APPDIR/usr/share/applications" \
+            "$APPDIR/usr/share/icons/hicolor/256x256/apps"
+          # Bundle completo (scrup + data/ + lib/ + tools/) en usr/bin: el
+          # ejecutable de Flutter resuelve data/ y lib/ relativos a sí mismo.
+          cp -a "$BUNDLE"/. "$APPDIR/usr/bin/"
+          cp assets/app-logo.png \
+            "$APPDIR/usr/share/icons/hicolor/256x256/apps/com.scrup.scrup.png"
+
+          cat > "$APPDIR/usr/share/applications/com.scrup.scrup.desktop" <<'EOF'
+          [Desktop Entry]
+          Type=Application
+          Name=Scrup
+          GenericName=Music Player
+          Comment=Reproductor de música
+          Exec=scrup
+          Icon=com.scrup.scrup
+          Terminal=false
+          Categories=AudioVideo;Audio;Music;Player;
+          Keywords=music;player;audio;
+          StartupWMClass=com.scrup.scrup
+          EOF
+
+          # AppRun propio: rutas de los sidecars (mismo contrato que el
+          # launcher del Flatpak) y LD_LIBRARY_PATH del bundle.
+          cat > "$APPDIR/AppRun.custom" <<'EOF'
+          #!/bin/bash
+          HERE="$(dirname "$(readlink -f "$0")")"
+          export LD_LIBRARY_PATH="$HERE/usr/bin/lib:$HERE/usr/lib:${LD_LIBRARY_PATH:-}"
+          [ -x "$HERE/usr/bin/tools/yt-dlp" ] && \
+            export SCRUP_YTDLP_PATH="$HERE/usr/bin/tools/yt-dlp"
+          [ -x "$HERE/usr/bin/tools/ffmpeg/ffmpeg" ] && \
+            export SCRUP_FFMPEG_PATH="$HERE/usr/bin/tools/ffmpeg/ffmpeg"
+          [ -x "$HERE/usr/bin/tools/deno" ] && \
+            export SCRUP_DENO_PATH="$HERE/usr/bin/tools/deno"
+          if [ -e "$HERE/usr/bin/lib/libmpv.so.2" ]; then
+            export LIBMPV_LIBRARY_PATH="$HERE/usr/bin/lib/libmpv.so.2"
+          elif [ -e "$HERE/usr/lib/libmpv.so.2" ]; then
+            export LIBMPV_LIBRARY_PATH="$HERE/usr/lib/libmpv.so.2"
+          fi
+          exec "$HERE/usr/bin/scrup" "$@"
+          EOF
+          chmod +x "$APPDIR/AppRun.custom"
+
+          wget -q \
+            https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage
+          wget -q \
+            https://raw.githubusercontent.com/linuxdeploy/linuxdeploy-plugin-gtk/master/linuxdeploy-plugin-gtk.sh
+          wget -q \
+            https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+          chmod +x linuxdeploy-x86_64.AppImage appimagetool-x86_64.AppImage \
+            linuxdeploy-plugin-gtk.sh
+          # linuxdeploy busca el plugin en PATH por nombre exacto.
+          cp linuxdeploy-plugin-gtk.sh linuxdeploy-plugin-gtk
+          chmod +x linuxdeploy-plugin-gtk
+          export PATH="$PWD:$PATH"
+
+          # Copia GTK3, gdk-pixbuf, iconos y temas al AppDir. El AppRun propio
+          # se reescribe después: linuxdeploy genera el suyo si no se le pasa
+          # --custom-apprun.
+          ./linuxdeploy-x86_64.AppImage \
+            --appdir "$APPDIR" \
+            --executable "$APPDIR/usr/bin/scrup" \
+            --desktop-file "$APPDIR/usr/share/applications/com.scrup.scrup.desktop" \
+            --icon-file "$APPDIR/usr/share/icons/hicolor/256x256/apps/com.scrup.scrup.png" \
+            --plugin gtk
+
+          # Restaurar el AppRun propio (linuxdeploy genera el suyo).
+          cp "$APPDIR/AppRun.custom" "$APPDIR/AppRun"
+          chmod +x "$APPDIR/AppRun"
+          rm -f "$APPDIR/AppRun.custom"
+
+          mkdir -p dist
+          ARCH=x86_64 ./appimagetool-x86_64.AppImage "$APPDIR" \
+            "dist/Scrup-$VERSION-x86_64.AppImage"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: |
+            release/com.scrup.scrup.flatpak
+            dist/*.AppImage
+          if-no-files-found: error
+
+  release:
+    name: Publicar release
+    needs: [version, android, linux]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+
+      - name: Listar assets
+        run: ls -lh artifacts
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ needs.version.outputs.tag }}
+          name: Scrup v${{ needs.version.outputs.version }}
+          generate_release_notes: true
+          draft: false
+          prerelease: false
+          files: artifacts/*
