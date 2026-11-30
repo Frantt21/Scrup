@@ -9,12 +9,6 @@ import 'audio_backend.dart';
 import '../core/app_log.dart';
 
 /// Ganancia del reproductor SALIENTE en el paso `p` (0..1) de la rampa.
-///
-/// La rampa lineal (`1-p` / `p`) mantiene constante la SUMA de amplitudes,
-/// pero la potencia sumada vale `(1-p)² + p²`, que en el centro cae a 0.5: en
-/// material no correlacionado eso es un bache de ~3 dB audible en mitad del
-/// fundido. Con cos/sin la potencia es constante (`cos² + sin² = 1`) y el
-/// fundido no se "hunde".
 double fadeOutGain(double p) => math.cos(p * math.pi / 2);
 
 /// Ganancia del reproductor ENTRANTE en el paso `p` (0..1). Ver [fadeOutGain].
@@ -26,11 +20,6 @@ double fadeInGain(double p) => math.sin(p * math.pi / 2);
 /// EQUAL-POWER (cos/sin) en N pasos, swap de roles al terminar y el
 /// reproductor saliente queda como "incoming" del siguiente
 /// crossfade.
-///
-/// Fuera del fundido es un passthrough transparente: TODOS los streams y
-/// comandos delegan en el reproductor principal (los streams van por
-/// controladores propios para poder REBINDEARlos al swap, porque las
-/// suscripciones de [PlayerService] apuntan a objetos de stream concretos).
 class CrossfadeBackend implements AudioBackend {
   CrossfadeBackend(this._main, AudioBackend Function() incomingFactory)
     : _incoming = incomingFactory() {
@@ -62,9 +51,6 @@ class CrossfadeBackend implements AudioBackend {
       _main.bufferingStream.listen(_bufCtrl.add),
       _main.errorStream.listen(_errCtrl.add),
       _main.completedStream.listen(_comCtrl.add),
-      // Volumen: durante la rampa NO se espeja (el fade lo cambia en cada
-      // paso y el slider de la UI saltaría); al terminar se emite el valor
-      // del usuario.
       _main.volumeStream.listen((v) {
         if (!isFading) _volCtrl.add(v);
       }),
