@@ -81,6 +81,13 @@ jobs:
       - name: Generar versión
         run: dart run tool/gen_version.dart
 
+      - name: Configurar mirror de Maven Central
+        run: |
+          set -euo pipefail
+          gradle_home="${GRADLE_USER_HOME:-$HOME/.gradle}"
+          mkdir -p "$gradle_home/init.d"
+          cp .github/gradle/maven-central-mirror.gradle "$gradle_home/init.d/"
+
       - name: Construir APK
         run: flutter build apk --release
 
@@ -112,13 +119,24 @@ jobs:
 
       - name: Dependencias del sistema
         run: |
+          sudo add-apt-repository -y ppa:flatpak/stable
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev \
             libstdc++-12-dev xz-utils unzip file wget curl \
             flatpak flatpak-builder patch squashfs-tools elfutils \
-            appstream-util dpkg-dev binutils libfuse2 libglib2.0-bin \
+            appstream appstream-compose dpkg-dev binutils libfuse2 libglib2.0-bin \
             librsvg2-common desktop-file-utils
+
+      - name: Verificar flatpak-builder
+        run: |
+          set -euo pipefail
+          version="$(flatpak-builder --version | grep -oE '[0-9]+(\.[0-9]+)+' | head -n1)"
+          echo "flatpak-builder $version"
+          if ! printf '%s\n%s\n' "1.4" "$version" | sort -V -C; then
+            echo "Se requiere flatpak-builder >= 1.4; instalado: $version" >&2
+            exit 1
+          fi
 
       - name: Dependencias Flutter
         run: flutter pub get
