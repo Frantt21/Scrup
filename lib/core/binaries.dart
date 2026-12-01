@@ -122,9 +122,26 @@ class Binaries {
 
   static String? _platformUrlYtDlp() {
     const base = 'https://github.com/yt-dlp/yt-dlp/releases/latest/download';
-    final win = '$base/yt-dlp.exe';
-    if (Platform.isWindows) return win;
-    return '$base/yt-dlp';
+    if (Platform.isWindows) return '$base/yt-dlp.exe';
+    if (Platform.isMacOS) return '$base/yt-dlp_macos';
+    if (Platform.isLinux) {
+      // El asset genérico "yt-dlp" es un zipapp que exige Python >= 3.11 en
+      // el sistema; los builds standalone funcionan sin Python.
+      var arch = '';
+      try {
+        arch = Process.runSync(
+          'uname',
+          ['-m'],
+          environment: Platform.environment,
+        ).stdout.toString().trim().toLowerCase();
+      } catch (_) {}
+      if (arch.contains('aarch64') || arch.contains('arm64')) {
+        return '$base/yt-dlp_linux_aarch64';
+      }
+      if (arch.startsWith('armv')) return '$base/yt-dlp';
+      return '$base/yt-dlp_linux';
+    }
+    return null;
   }
 
   static String? _platformUrlFfmpeg() {

@@ -21,9 +21,24 @@ mkdir -p "$DEST/ffmpeg"
 echo "==> Plataforma: $PLATFORM  (destino: $DEST)"
 
 # --- yt-dlp ---------------------------------------------------------------
-YTDLP_URL="https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp$EXT"
-echo "==> Descargando yt-dlp..."
-curl -L --fail --progress-bar -o "$DEST/yt-dlp$EXT" "$YTDLP_URL"
+# El asset "yt-dlp" es un zipapp que exige Python >= 3.11 en el sistema;
+# usamos losbinario standalone (PyInstaller) para no depender del Python del runner.
+case "$PLATFORM" in
+  windows) YTDLP_ASSET="yt-dlp.exe" ;;
+  macos)   YTDLP_ASSET="yt-dlp_macos" ;;
+  linux)
+    case "$(uname -m)" in
+      aarch64|arm64) YTDLP_ASSET="yt-dlp_linux_aarch64" ;;
+      # yt-dlp no publica standalone suelto para armv7 (solo .zip): el
+      # zipapp genérico es el único asset directamente ejecutable.
+      armv7l|armv6l) YTDLP_ASSET="yt-dlp" ;;
+      *)             YTDLP_ASSET="yt-dlp_linux" ;;
+    esac
+    ;;
+esac
+YTDLP_URL="https://github.com/yt-dlp/yt-dlp/releases/latest/download/$YTDLP_ASSET"
+echo "==> Descargando yt-dlp ($YTDLP_ASSET)..."
+curl -L --fail --retry 3 --progress-bar -o "$DEST/yt-dlp$EXT" "$YTDLP_URL"
 chmod +x "$DEST/yt-dlp$EXT" 2>/dev/null || true
 "$DEST/yt-dlp$EXT" --version
 

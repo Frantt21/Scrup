@@ -274,6 +274,28 @@ jobs:
       - name: Generar versión
         run: dart run tool/gen_version.dart
 
+      - name: Pre-descargar libmpv (media_kit)
+        shell: pwsh
+        run: |
+          # media_kit_libs_windows_audio descarga este .7z desde CMake y a
+          # veces file(DOWNLOAD) guarda una respuesta incompleta del CDN de
+          # GitHub. Si el archivo ya existe con el MD5 esperado, CMake lo
+          # reutiliza y no vuelve a descargarlo.
+          $url = 'https://github.com/media-kit/libmpv-win32-audio-build/releases/download/2023-09-24/mpv-dev-x86_64-20230924-git-652a1dd.7z'
+          $expected = 'cd738e16e2a19626d7cfa48801524f8c'
+          $dir = 'build\windows\x64'
+          $dest = Join-Path $dir 'mpv-dev-x86_64-20230924-git-652a1dd.7z'
+          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          $ok = $false
+          for ($i = 0; $i -lt 3 -and -not $ok; $i++) {
+            curl.exe -L --fail --retry 3 -o $dest $url
+            if (Test-Path $dest) {
+              $actual = (Get-FileHash -Algorithm MD5 $dest).Hash.ToLowerInvariant()
+              if ($actual -eq $expected) { $ok = $true } else { Remove-Item $dest -Force }
+            }
+          }
+          if (-not $ok) { throw "No se pudo descargar libmpv con MD5 $expected" }
+
       - name: Construir Windows (release)
         run: flutter build windows --release
 
