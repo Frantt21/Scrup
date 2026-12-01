@@ -117,13 +117,32 @@ jobs:
             clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev \
             libstdc++-12-dev xz-utils unzip file wget curl \
             flatpak flatpak-builder patch squashfs-tools elfutils \
-            libfuse2 libglib2.0-bin librsvg2-common desktop-file-utils
+            appstream-util dpkg-dev binutils libfuse2 libglib2.0-bin \
+            librsvg2-common desktop-file-utils
 
       - name: Dependencias Flutter
         run: flutter pub get
 
       - name: Generar versión
         run: dart run tool/gen_version.dart
+
+      - name: Pre-descargar mimalloc (media_kit)
+        run: |
+          set -euo pipefail
+          url="https://github.com/microsoft/mimalloc/archive/refs/tags/v2.1.2.tar.gz"
+          expected="5179c8f5cf1237d2300e2d8559a7bc55"
+          dir="build/linux/x64/release"
+          dest="$dir/mimalloc-2.1.2.tar.gz"
+          mkdir -p "$dir"
+          for attempt in 1 2 3; do
+            if curl -L --fail --retry 3 -o "$dest" "$url" \
+              && echo "$expected  $dest" | md5sum -c -; then
+              exit 0
+            fi
+            rm -f "$dest"
+          done
+          echo "ERROR: no se pudo descargar mimalloc" >&2
+          exit 1
 
       - name: Bundle Linux (release)
         run: flutter build linux --release
