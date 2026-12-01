@@ -60,11 +60,11 @@ RELEASE.md
 RELEASE_LINUX.md
 /release
 /dist
-/installer
-linux/flatpak/com.scrup.scrup.yml
-/linux/flatpak
+# El instalador de Windows (installer/scrup.iss + scrup.ico) y el manifiesto
+# Flatpak (linux/flatpak) son entradas del workflow de release: NO ignorar.
 assets/www.youtube.com_cookies.txt
 /ytdlnis-main
-/third_party
+# third_party/miniplayer es un dependency_override de pubspec.yaml: debe estar
+# versionado o `flutter pub get` falla en un checkout limpio.
 line_script.dart
 .github/copilot-instructions.md

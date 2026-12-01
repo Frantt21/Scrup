@@ -78,6 +78,9 @@ jobs:
       - name: Dependencias
         run: flutter pub get
 
+      - name: Generar versión
+        run: dart run tool/gen_version.dart
+
       - name: Construir APK
         run: flutter build apk --release
 
@@ -112,12 +115,15 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev \
-            libstdc++-12-dev xz-utils file wget curl \
+            libstdc++-12-dev xz-utils unzip file wget curl \
             flatpak flatpak-builder patch squashfs-tools \
             libfuse2 libglib2.0-bin librsvg2-common desktop-file-utils
 
       - name: Dependencias Flutter
         run: flutter pub get
+
+      - name: Generar versión
+        run: dart run tool/gen_version.dart
 
       - name: Bundle Linux (release)
         run: flutter build linux --release
@@ -150,12 +156,12 @@ jobs:
           flatpak-builder --user --force-clean --disable-rofiles-fuse \
             --repo=build/flatpak-repo build/flatpak \
             linux/flatpak/com.scrup.scrup.yml
-          mkdir -p release
+          mkdir -p dist
           # El nombre debe seguir terminando en .flatpak: es el asset que
           # busca install-linux.sh.
           flatpak build-bundle \
             --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo \
-            build/flatpak-repo release/com.scrup.scrup.flatpak \
+            build/flatpak-repo dist/com.scrup.scrup.flatpak \
             com.scrup.scrup master
 
       # ── AppImage ───────────────────────────────────────────────────────────
@@ -247,14 +253,70 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: linux
-          path: |
-            release/com.scrup.scrup.flatpak
-            dist/*.AppImage
+          path: dist/*
+          if-no-files-found: error
+
+  windows:
+    name: Windows (instalador)
+    needs: version
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Dependencias
+        run: flutter pub get
+
+      - name: Generar versión
+        run: dart run tool/gen_version.dart
+
+      - name: Construir Windows (release)
+        run: flutter build windows --release
+
+      - name: Compilar instalador (Inno Setup)
+        shell: pwsh
+        env:
+          APP_VERSION: ${{ needs.version.outputs.version }}
+          APP_BUILD: ${{ needs.version.outputs.build }}
+        run: |
+          $candidates = @(
+            "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
+            "${env:ProgramFiles(x86)}\Inno Setup 7\ISCC.exe",
+            "$env:ProgramFiles\Inno Setup 6\ISCC.exe",
+            "$env:ProgramFiles\Inno Setup 7\ISCC.exe"
+          )
+          $iscc = $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (-not $iscc) {
+            choco install innosetup -y --no-progress
+            $iscc = $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+          }
+          if (-not $iscc) {
+            $cmd = Get-Command ISCC.exe -ErrorAction SilentlyContinue
+            if ($cmd) { $iscc = $cmd.Source }
+          }
+          if (-not $iscc) {
+            throw "No se encontró ISCC.exe (Inno Setup) tras la instalación."
+          }
+          $isccArgs = @("/DMyAppVersion=$env:APP_VERSION")
+          if ($env:APP_BUILD -and $env:APP_BUILD -ne '0') {
+            $isccArgs += "/DMyAppVersionSuffix=+$env:APP_BUILD"
+          }
+          & $iscc @isccArgs "installer\scrup.iss"
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup falló (exit $LASTEXITCODE)." }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: dist/*.exe
           if-no-files-found: error
 
   release:
     name: Publicar release
-    needs: [version, android, linux]
+    needs: [version, android, linux, windows]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4

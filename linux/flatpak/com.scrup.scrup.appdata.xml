@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>com.scrup.scrup</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-only</project_license>
+  <name>Scrup</name>
+  <summary>Reproductor de música</summary>
+  <description>
+    <p>Reproductor de música de escritorio: búsqueda, playlists, letras
+    sincronizadas y radios desde YouTube, con cola reordenable, Discord Rich
+    Presence y colores de acento derivados del artwork.</p>
+  </description>
+  <categories>
+    <category>AudioVideo</category>
+    <category>Audio</category>
+    <category>Music</category>
+    <category>Player</category>
+  </categories>
+  <launchable type="desktop-id">com.scrup.scrup.desktop</launchable>
+  <provides>
+    <binary>scrup</binary>
+  </provides>
+  <releases>
+    <release version="1.0.2" date="2026-10-09"/>
+    <release version="1.0.0" date="2026-08-28"/>
+  </releases>
+</component>

@@ -1,0 +1,131 @@
+# Scrup — manifest de flatpak
+#
+# Build local (fedora/arch, desde la raíz del repo):
+#   bash linux/flatpak/build.sh
+#
+# El bundle se compila con `flutter build linux --release` y se copia tal cual
+# a /app/bin. El runtime org.gnome.Platform proporciona GTK3 (la única
+# dependencia del sistema que antes exigía el app); libmpv, libsqlite3 y los
+# sidecars (yt-dlp/ffmpeg) van empaquetados DENTRO del paquete.
+#
+# El fs de /app es de solo lectura en runtime, así que los sidecars no pueden
+# autodescargarse como en el bundle de escritorio: el wrapper scrup-launcher
+# exporta SCRUP_YTDLP_PATH / SCRUP_FFMPEG_PATH / SCRUP_DENO_PATH hacia
+# /app/bin/tools (soportado por lib/core/binaries.dart) y el app nunca intenta
+# escribirlos.
+app-id: com.scrup.scrup
+runtime: org.gnome.Platform
+runtime-version: '50'
+sdk: org.gnome.Sdk
+command: scrup-launcher
+finish-args:
+  # X11/Wayland + GPU (dri habilita la selección automática de GPU del sistema,
+  # el mismo comportamiento que en el bundle nativo: no hay variable que forzar).
+  - --share=ipc
+  - --socket=wayland
+  - --socket=x11
+  - --device=dri
+  # Audio: PulseAudio + PipeWire.
+  - --socket=pulseaudio
+  # PipeWire: mpv 0.36+ tiene ao_pipewire. El socket del usuario se monta
+  # explícitamente para que mpv pueda usarlo como audio output nativo.
+  - --filesystem=xdg-run/pipewire-0
+  # PipeWire: forzar la variable de entorno para que libpipewire encuentre el socket.
+  - --env=PIPEWIRE_REMOTE=pipewire-0
+  - --share=network
+  # Acceso a la librería local de música (solo lectura) y a la carpeta de
+  # descargas del usuario para guardar/importar archivos.
+  - --filesystem=home:ro
+  - --filesystem=xdg-download
+  # Sockets Unix del host (el RPC de Discord usa $XDG_RUNTIME_DIR):
+  # exponer el runtime dir real permite conectar a discord-ipc-*.
+  - --filesystem=/run/user/%d
+  # Portales (file_selector usa org.freedesktop.portal.FileChooser) y
+  # notificaciones de escritorio.
+  - --talk-name=org.freedesktop.portal.*
+  # NOTA MPRIS: audio_service_mpris exporta con nombre dinámico
+  # (org.mpris.MediaPlayer2.<id>.instance$pid, audio_service_mpris.dart:87) y
+  # --own-name no permite patrones → desde el sandbox el app NO publica MPRIS.
+  # Para habilitarlo habría que fijar el bus name en la lib (pendiente).
+  - --talk-name=org.freedesktop.Notifications
+cleanup:
+  - /include
+  - /lib/pkgconfig
+  - /man
+  - /share/doc
+  - /share/gtk-doc
+  - /share/man
+  - /share/pkgconfig
+modules:
+  # libmpv: media_kit necesita esta lib, pero el runtime GNOME no la provee.
+  # La compilamos AQUÍ contra el ffmpeg/libav del propio runtime (glibc/ABI
+  # compatible) en vez de empaquetar la del host. mpv 0.36 está parcheado:
+  #  - libass/libplacebo opcionales (sin ellos: sin subtítulos OSD ni gpu-next,
+  #    ok para Scrup);
+  #  - compat con ffmpeg 7 (const-ness de avio_alloc_context y
+  #    AV_OPT_TYPE_CHLAYOUT).
+  - name: libmpv
+    buildsystem: meson
+    # ccache puede servir objetos compilados contra headers/estructuras de
+    # compilaciones previas (p.ej. TA_MEMORY_DEBUGGING distinto en ta.h) y
+    # producir una libmpv con ABI inconsistente (crash de talloc en
+    # mpv_create). Desactivado para builds reproducibles.
+    build-options:
+      env:
+        CCACHE_DISABLE: "1"
+    config-opts:
+      - -Dbuildtype=release
+      - -Dlibmpv=true
+      - -Dcplayer=false
+      - -Dlibass=disabled
+      - -Dlibplacebo=disabled
+      - -Dlua=disabled
+      - -Djavascript=disabled
+      - -Dsdl2=disabled
+      - -Dvulkan=disabled
+      - -Dpipewire=enabled
+      - -Djack=disabled
+      - -Doss-audio=disabled
+      - -Dwayland=disabled
+      - -Dx11=disabled
+    cleanup:
+      - /include
+      - /lib/pkgconfig
+      - /share
+      - /bin
+    sources:
+      - type: archive
+        url: https://github.com/mpv-player/mpv/archive/refs/tags/v0.36.0.tar.gz
+        sha256: 29abc44f8ebee013bb2f9fe14d80b30db19b534c679056e4851ceadf5a5e8bf6
+      - type: patch
+        path: mpv-0.36.0-libmpv.patch
+  - name: scrup
+    buildsystem: simple
+    build-commands:
+      # bundle/ = build/linux/x64/release/bundle (scrup + data/ + lib/ + tools/).
+      - mkdir -p /app/bin
+      - cp -a bundle/scrup bundle/data bundle/lib /app/bin/
+      - test -d bundle/tools && cp -a bundle/tools /app/bin/tools || true
+      # Wrapper: define las rutas de los sidecars (fs de /app read-only).
+      - install -Dm755 scrup-launcher /app/bin/scrup-launcher
+      # Integración de escritorio: .desktop, appstream e icono (flatpak-builder los requiere).
+      - install -Dm644 com.scrup.scrup.desktop /app/share/applications/com.scrup.scrup.desktop
+      - install -Dm644 com.scrup.scrup.appdata.xml /app/share/metainfo/com.scrup.scrup.appdata.xml
+      - install -Dm644 app-logo.png /app/share/icons/hicolor/256x256/apps/com.scrup.scrup.png
+      - install -Dm644 app-logo.png /app/share/icons/hicolor/512x512/apps/com.scrup.scrup.png
+    sources:
+      - type: dir
+        path: ../../build/linux/x64/release/bundle
+        dest: bundle
+      - type: file
+        path: scrup-launcher
+        dest-filename: scrup-launcher
+      - type: file
+        path: com.scrup.scrup.desktop
+        dest-filename: com.scrup.scrup.desktop
+      - type: file
+        path: com.scrup.scrup.appdata.xml
+        dest-filename: com.scrup.scrup.appdata.xml
+      - type: file
+        path: ../../assets/app-logo.png
+        dest-filename: app-logo.png

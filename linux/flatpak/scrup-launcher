@@ -1,0 +1,33 @@
+#!/bin/sh
+# Wrapper de Scrup en flatpak.
+#
+# /app es de solo lectura en runtime, así que el mecanismo normal del app de
+# autodescargar los sidecars a <exeDir>/tools fallaría aquí. El build.sh los
+# empaqueta en /app/bin/tools y estas variables (soportadas por
+# lib/core/binaries.dart) hacen que el app los use sin intentar escribirlos.
+# Se exportan solo si existen para no romper casos donde tools/ no se copió.
+if [ -x /app/bin/tools/yt-dlp ]; then
+  export SCRUP_YTDLP_PATH=/app/bin/tools/yt-dlp
+fi
+if [ -x /app/bin/tools/ffmpeg/ffmpeg ]; then
+  export SCRUP_FFMPEG_PATH=/app/bin/tools/ffmpeg/ffmpeg
+fi
+if [ -x /app/bin/tools/deno ]; then
+  export SCRUP_DENO_PATH=/app/bin/tools/deno
+fi
+# media_kit necesita libmpv, que el runtime GNOME no provee. Un módulo del
+# manifest la compila contra el ffmpeg del propio runtime y la instala en
+# /app/lib; media_kit la localiza vía LIBMPV_LIBRARY_PATH y LD_LIBRARY_PATH.
+# Como fallback se acepta también tools/libmpv (empaquetado manual del host).
+if [ -e /app/lib/libmpv.so.2 ]; then
+  export LIBMPV_LIBRARY_PATH=/app/lib/libmpv.so.2
+  export LD_LIBRARY_PATH="/app/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+elif [ -e /app/bin/tools/libmpv/libmpv.so.2 ]; then
+  export LIBMPV_LIBRARY_PATH=/app/bin/tools/libmpv/libmpv.so.2
+  export LD_LIBRARY_PATH="/app/bin/tools/libmpv${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+fi
+
+# Forzar GPU discreta en sistemas híbridos (Intel+NVIDIA, AMD hybrid).
+export DRI_PRIME=1
+
+exec /app/bin/scrup "$@"
