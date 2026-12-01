@@ -23,6 +23,7 @@ class SettingsStore {
   static const _crossfadeKey = 'player.crossfade_seconds';
   static const _resumeKey = 'player.resume';  static const _cacheMaxSizeKey = 'cache.max_size_mb';  static const lyricsSweepKey = 'lyrics_sweep_enabled';
   static const _sidebarWidthKey = 'ui.sidebar_width';
+  static const _playlistOrderKey = 'ui.playlist_order';
   static const _queueWidthKey = 'ui.queue_width';  final ValueNotifier<bool> playerAnimationEnabled = ValueNotifier(true);  final ValueNotifier<bool> lyricsSweepEnabled = ValueNotifier(false);
 
   /// Segundos de crossfade persistidos (0 = off). El slider de ajustes
@@ -69,6 +70,26 @@ class SettingsStore {
   Future<bool?> loadSidebarGridMode() async {
     final prefs = await _instance;
     return prefs.getBool(_sidebarGridKey);
+  }
+
+  /// Orden manual de las playlists en la biblioteca lateral (ids en el orden
+  /// en que el usuario las arrastró). Lista vacía = orden por defecto.
+  Future<void> savePlaylistOrder(List<int> ids) async {
+    final prefs = await _instance;
+    await prefs.setString(_playlistOrderKey, jsonEncode(ids));
+  }
+
+  Future<List<int>> loadPlaylistOrder() async {
+    final prefs = await _instance;
+    final raw = prefs.getString(_playlistOrderKey);
+    if (raw == null || raw.isEmpty) return const [];
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! List) return const [];
+      return [for (final v in decoded) if (v is int) v];
+    } catch (_) {
+      return const [];
+    }
   }
 
   /// Persisted sidebar width (desktop resize handle). `null` = default.

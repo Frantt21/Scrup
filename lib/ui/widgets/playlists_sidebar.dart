@@ -18,6 +18,7 @@ import '../theme_controller.dart' show kDefaultAccent;
 import 'context_menu_item.dart';
 import 'cover_image.dart';
 import 'create_playlist_dialog.dart';
+import 'edit_playlist_dialog.dart';
 import 'now_playing_bars.dart';
 import 'scrup_toasts.dart';
 import 'spotify_import_dialog.dart';
@@ -110,15 +111,19 @@ class _PlaylistsSidebarState extends State<PlaylistsSidebar> {
   bool _gridMode = false;
   bool _userToggled = false;
 
+  /// Orden manual de las playlists (ids), persistido en SettingsStore.
+  List<int> _order = const [];
+
   @override
   void initState() {
     super.initState();
     _loadGridMode();
+    unawaited(_loadPlaylistOrder());
     final db = context.read<AppDatabase>();
     _playlistsStream = db.watchPlaylists();
     _playlistsSub = _playlistsStream.listen((playlists) {
       if (!mounted) return;
-      setState(() => _playlists = playlists);
+      setState(() => _playlists = _applyPlaylistOrder(playlists));
     });
     _countsStream = db.watchPlaylistTrackCounts();
     _countsSub = _countsStream.listen((counts) {
@@ -153,11 +158,12 @@ class _PlaylistsSidebarState extends State<PlaylistsSidebar> {
     setState(() => _activePlaylistId = _player.activePlaylistId.value);
   }
 
-  /// Menú contextual (clic derecho) sobre una playlist: reproducir y
-  /// añadir a favoritos la pista EN REPRODUCCIÓN de esa playlist (si la
-  /// hay). La eliminación sigue en el icono de hover de cada fila.
+  /// Menú contextual (clic derecho) sobre una playlist: reproducir, togglear
+  /// a favoritos la pista EN REPRODUCCIÓN (si la hay) y eliminar la playlist
+  /// (Favoritos no se puede borrar).
   Future<void> _showPlaylistMenu(Playlist playlist, Offset position) async {
     final l10n = AppLocalizations.of(context);
+    final theme = Theme.of(context);
     final db = context.read<AppDatabase>();
     final current = _player.currentTrackValue;
     final fromThis = current != null && _activePlaylistId == playlist.id;
@@ -192,6 +198,19 @@ class _PlaylistsSidebarState extends State<PlaylistsSidebar> {
                 ? l10n.removeFromFavorites
                 : l10n.addToFavorites,
           ),
+        if (!playlist.isFavorites)
+          ContextMenuItem(
+            value: 'edit',
+            icon: Icons.edit_rounded,
+            label: l10n.editPlaylist,
+          ),
+        if (!playlist.isFavorites)
+          ContextMenuItem(
+            value: 'delete',
+            icon: Icons.delete_outline_rounded,
+            label: l10n.delete,
+            color: theme.colorScheme.error,
+          ),
       ],
     );
     if (!mounted || action == null) return;
@@ -199,7 +218,172 @@ class _PlaylistsSidebarState extends State<PlaylistsSidebar> {
       widget.onSelectPlaylist(playlist);
     } else if (action == 'fav' && current != null) {
       await toggleTrackFavorite(context, current);
+    } else if (action == 'edit') {
+      final db = context.read<AppDatabase>();
+      final tracks = await db.watchPlaylistTracks(playlist.id).first;
+      if (!mounted) return;
+      await showEditPlaylistDialog(
+        context,
+        db: db,
+        playlist: playlist,
+        tracks: tracks,
+      );
+    } else if (action == 'delete') {
+      await _deletePlaylist(playlist);
     }
+  }
+
+  // ── Orden manual (arrastrar) ────────────────────────────────────────
+
+  Future<void> _loadPlaylistOrder() async {
+    try {
+      final order = await context.read<SettingsStore>().loadPlaylistOrder();
+      if (!mounted || order.isEmpty) return;
+      setState(() {
+        _order = order;
+        _playlists = _applyPlaylistOrder(_playlists);
+      });
+    } catch (_) {}
+  }
+
+  /// Aplica el orden guardado: las playlists conocidas en ese orden y las
+  /// nuevas al final. Favoritos también puede moverse (sin orden guardado
+  /// conserva su posición por defecto, al final).
+  List<Playlist> _applyPlaylistOrder(List<Playlist> input) {
+    if (_order.isEmpty) return input;
+    final byId = {for (final p in input) p.id: p};
+    final out = <Playlist>[];
+    for (final id in _order) {
+      final p = byId.remove(id);
+      if (p != null) out.add(p);
+    }
+    for (final p in input) {
+      if (byId.containsKey(p.id)) out.add(p);
+    }
+    return out;
+  }
+
+  void _reorderPlaylists(int draggedId, int targetId) {
+    final list = List<Playlist>.of(_playlists);
+    final from = list.indexWhere((p) => p.id == draggedId);
+    final to = list.indexWhere((p) => p.id == targetId);
+    if (from < 0 || to < 0 || from == to) return;
+    final item = list.removeAt(from);
+    list.insert(to, item);
+    setState(() {
+      _playlists = list;
+      _order = [for (final p in list) p.id];
+    });
+    unawaited(context.read<SettingsStore>().savePlaylistOrder(_order));
+  }
+
+  /// Envuelve una fila/celda de playlist para poder reordenarla arrastrando
+  /// (Favoritos incluida).
+  Widget _draggablePlaylist(Playlist playlist, Widget child) {
+    return DragTarget<int>(
+      onWillAcceptWithDetails: (d) => d.data != playlist.id,
+      onAcceptWithDetails: (d) => _reorderPlaylists(d.data, playlist.id),
+      builder: (context, candidate, rejected) {
+        final highlight = candidate.isNotEmpty;
+        return Draggable<int>(
+          data: playlist.id,
+          feedback: _dragFeedback(playlist),
+          childWhenDragging: Opacity(opacity: 0.35, child: child),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(10),
+              border: highlight
+                  ? Border.all(
+                      color: Theme.of(context).colorScheme.primary,
+                      width: 2,
+                    )
+                  : null,
+            ),
+            child: child,
+          ),
+        );
+      },
+    );
+  }
+
+  /// Tarjeta flotante que acompaña al puntero mientras se arrastra: la
+  /// playlist COMPLETA (portada + nombre + nº de canciones), como su fila.
+  Widget _dragFeedback(Playlist playlist) {
+    final theme = Theme.of(context);
+    final count = _counts[playlist.id] ?? 0;
+    return Material(
+      color: Colors.transparent,
+      child: Container(
+        width: 260,
+        padding: const EdgeInsets.all(10),
+        decoration: BoxDecoration(
+          color: theme.colorScheme.surfaceContainerHighest,
+          borderRadius: BorderRadius.circular(12),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.35),
+              blurRadius: 12,
+              offset: const Offset(0, 6),
+            ),
+          ],
+        ),
+        child: Row(
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(6),
+              child: SizedBox(
+                width: 40,
+                height: 40,
+                child: CoverImage(
+                  source: playlist.coverUrl,
+                  cacheWidth: 120,
+                  fit: BoxFit.cover,
+                  fallback: Container(
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(6),
+                      color: theme.colorScheme.surfaceContainerHigh,
+                    ),
+                    child: Icon(
+                      playlist.isFavorites
+                          ? Icons.favorite_rounded
+                          : Icons.queue_music_rounded,
+                      size: 18,
+                      color: theme.colorScheme.primary,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    playlist.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    AppLocalizations.of(context).songCount(count),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   Future<void> _loadGridMode() async {
@@ -433,17 +617,20 @@ class _PlaylistsSidebarState extends State<PlaylistsSidebar> {
       children: [
         if (_playlists.isEmpty) _emptyState(theme),
         for (final playlist in _playlists)
-          _PlaylistRow(
-            playlist: playlist,
-            count: _counts[playlist.id] ?? 0,
-            selected: playlist.id == widget.openPlaylistId,
-            onTap: () => widget.onSelectPlaylist(playlist),
-            onMenu: (pos) => _showPlaylistMenu(playlist, pos),
-            onDelete: () => _deletePlaylist(playlist),
-            // Favoritos: diseño especial con corazón y sin borrar.
-            showDelete: !playlist.isFavorites,
-            nowPlaying: _activePlaylistId == playlist.id,
-            isPlaying: _playing,
+          _draggablePlaylist(
+            playlist,
+            _PlaylistRow(
+              playlist: playlist,
+              count: _counts[playlist.id] ?? 0,
+              selected: playlist.id == widget.openPlaylistId,
+              onTap: () => widget.onSelectPlaylist(playlist),
+              onMenu: (pos) => _showPlaylistMenu(playlist, pos),
+              onDelete: () => _deletePlaylist(playlist),
+              // Favoritos: diseño especial con corazón y sin borrar.
+              showDelete: !playlist.isFavorites,
+              nowPlaying: _activePlaylistId == playlist.id,
+              isPlaying: _playing,
+            ),
           ),
         const SizedBox(height: 4),
       ],
@@ -462,18 +649,21 @@ class _PlaylistsSidebarState extends State<PlaylistsSidebar> {
       itemCount: _playlists.length,
       itemBuilder: (context, i) {
         final playlist = _playlists[i];
-        return _PlaylistGridCell(
-          playlist: playlist,
-          count: _counts[playlist.id] ?? 0,
-          selected: playlist.id == widget.openPlaylistId,
-          onTap: () => widget.onSelectPlaylist(playlist),
-          onMenu: (pos) => _showPlaylistMenu(playlist, pos),
-          onDelete: () => _deletePlaylist(playlist),
-          // Favoritos: diseño especial con corazón y sin borrar.
-          showDelete: !playlist.isFavorites,
-          // Indicador: solo en la playlist que se está reproduciendo.
-          nowPlaying: _activePlaylistId == playlist.id,
-          isPlaying: _playing,
+        return _draggablePlaylist(
+          playlist,
+          _PlaylistGridCell(
+            playlist: playlist,
+            count: _counts[playlist.id] ?? 0,
+            selected: playlist.id == widget.openPlaylistId,
+            onTap: () => widget.onSelectPlaylist(playlist),
+            onMenu: (pos) => _showPlaylistMenu(playlist, pos),
+            onDelete: () => _deletePlaylist(playlist),
+            // Favoritos: diseño especial con corazón y sin borrar.
+            showDelete: !playlist.isFavorites,
+            // Indicador: solo en la playlist que se está reproduciendo.
+            nowPlaying: _activePlaylistId == playlist.id,
+            isPlaying: _playing,
+          ),
         );
       },
     );
@@ -559,16 +749,19 @@ class _PlaylistsSidebarState extends State<PlaylistsSidebar> {
       children: [
         if (_playlists.isEmpty && _savedAlbums.isEmpty) _emptyState(theme),
         for (final playlist in _playlists)
-          _PlaylistRow(
-            playlist: playlist,
-            count: _counts[playlist.id] ?? 0,
-            selected: playlist.id == widget.openPlaylistId,
-            onTap: () => widget.onSelectPlaylist(playlist),
-            onMenu: (pos) => _showPlaylistMenu(playlist, pos),
-            onDelete: () => _deletePlaylist(playlist),
-            showDelete: !playlist.isFavorites,
-            nowPlaying: _activePlaylistId == playlist.id,
-            isPlaying: _playing,
+          _draggablePlaylist(
+            playlist,
+            _PlaylistRow(
+              playlist: playlist,
+              count: _counts[playlist.id] ?? 0,
+              selected: playlist.id == widget.openPlaylistId,
+              onTap: () => widget.onSelectPlaylist(playlist),
+              onMenu: (pos) => _showPlaylistMenu(playlist, pos),
+              onDelete: () => _deletePlaylist(playlist),
+              showDelete: !playlist.isFavorites,
+              nowPlaying: _activePlaylistId == playlist.id,
+              isPlaying: _playing,
+            ),
           ),
         if (_savedAlbums.isNotEmpty) ...[
           const SizedBox(height: 6),
@@ -612,16 +805,19 @@ class _PlaylistsSidebarState extends State<PlaylistsSidebar> {
       itemBuilder: (context, i) {
         if (i < _playlists.length) {
           final playlist = _playlists[i];
-          return _PlaylistGridCell(
-            playlist: playlist,
-            count: _counts[playlist.id] ?? 0,
-            selected: playlist.id == widget.openPlaylistId,
-            onTap: () => widget.onSelectPlaylist(playlist),
-            onMenu: (pos) => _showPlaylistMenu(playlist, pos),
-            onDelete: () => _deletePlaylist(playlist),
-            showDelete: !playlist.isFavorites,
-            nowPlaying: _activePlaylistId == playlist.id,
-            isPlaying: _playing,
+          return _draggablePlaylist(
+            playlist,
+            _PlaylistGridCell(
+              playlist: playlist,
+              count: _counts[playlist.id] ?? 0,
+              selected: playlist.id == widget.openPlaylistId,
+              onTap: () => widget.onSelectPlaylist(playlist),
+              onMenu: (pos) => _showPlaylistMenu(playlist, pos),
+              onDelete: () => _deletePlaylist(playlist),
+              showDelete: !playlist.isFavorites,
+              nowPlaying: _activePlaylistId == playlist.id,
+              isPlaying: _playing,
+            ),
           );
         }
         final album = _savedAlbums[i - _playlists.length];
