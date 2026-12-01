@@ -15,15 +15,19 @@ import '../../services/artwork_palette_service.dart';
 import '../../services/palette_cache_store.dart';
 import '../../services/player_service.dart';
 import '../../services/playlist_download_service.dart';
-import '../../services/search_service.dart' show YtmArtist;
+import '../../services/search_service.dart' show SearchService, YtmArtist;
 import '../playlist_actions.dart';
 import '../theme_controller.dart';
 import '../views/lyrics_view.dart';
 import 'context_menu_item.dart';
 import 'cover_image.dart';
 import 'edit_metadata_dialog.dart';
+import 'hover_underline_text.dart';
 import 'now_playing_cards.dart';
 import 'scrup_toasts.dart';
+/// Altura de la TARJETA flotante del mini-player: estado intermedio entre la
+/// píldora colapsada (oculta en el nav) y el player a pantalla completa.
+const double kMiniPlayerCardHeight = 76;
 
 /// Neutral pre-accent surface (player background before an accent is available).
 const Color _kIdleSurface = Colors.transparent;
@@ -75,6 +79,9 @@ class MobilePlayerOverlay extends StatefulWidget {
   /// Cierra (colapsa) el player expandido.
   final VoidCallback onClose;
 
+  /// Título de la barra compacta → despliega el player completo.
+  final VoidCallback? onExpand;
+
   /// Notifica a la app cuando se abre/cierra el sheet de letras (para que
   /// bloquee el tap/arrastre del panel expandido mientras está abierto).
   final ValueChanged<bool>? onLyricsOpenChanged;
@@ -88,6 +95,7 @@ class MobilePlayerOverlay extends StatefulWidget {
     required this.percentage,
     required this.onOpenQueue,
     required this.onClose,
+    this.onExpand,
     this.onLyricsOpenChanged,
     this.onOpenArtist,
   });
@@ -790,13 +798,21 @@ class _MobilePlayerOverlayState extends State<MobilePlayerOverlay>
     }
 
     final double p = widget.percentage.clamp(0.0, 1.0);
+    // Opacidad de la tarjeta compacta: se mantiene entera durante la tarjeta y
+    // los primeros píxeles del arrastre, y desaparece antes de que el bloque
+    // expandido empiece a montarse (a p≈0.45) — antes se desvanecía ya al 15%
+    // y con la tarjeta abierta (p≈0.07) quedaba medio transparente.
+    final double compactFade = ((0.45 - p) / 0.18).clamp(0.0, 1.0);
     final w = MediaQuery.sizeOf(context).width;
     // Referencia de altura FINAL (pantalla completa) para dimensionar el arte.
     final double fullH = MediaQuery.sizeOf(context).height;
     // Progreso de ESCALA del arte derivado de la ALTURA REAL del panel
     // (60 → fullH), no del porcentaje posiblemente curvado. Así el artwork
     // empieza a escalar desde el primer instante y sigue siempre al panel.
-    final double hp = ((widget.height - 60) / (fullH - 60)).clamp(0.0, 1.0);
+    final double hp =
+        ((widget.height - kMiniPlayerCardHeight) /
+                (fullH - kMiniPlayerCardHeight))
+            .clamp(0.0, 1.0);
 
     // Tamaño del artwork expandido (grande, 1:1), limitado por la altura
     // disponible para dejar espacio a header + bloque de controles.
@@ -838,17 +854,67 @@ class _MobilePlayerOverlayState extends State<MobilePlayerOverlay>
             .clamp(8.0, 160.0);
     final double artTop = headerH + topSlack;
 
+    // Fondo del player (tinte del acento): con la TARJETA compacta el panel
+    // es transparente (la tarjeta flota sobre el contenido, sin teñirlo).
+    // El fondo entra en los primeros píxeles del arrastre hacia el player
+    // expandido y está completo ~96dp por encima de la tarjeta.
+    final double bgFade =
+        ((widget.height - kMiniPlayerCardHeight) / 96.0).clamp(0.0, 1.0);
+
     // El State del overlay SOLO se reconstruye con la geometría del morph.
     // Cada bloque del Stack se suscribe por separado a los notifiers que
     // muestra, de modo que un evento de pista/posición/acento reconstruye
     // únicamente ese bloque (ver doc de clase).
-    final Widget page = _AccentBackground(
-      controller: _theme,
-      child: Material(
-        type: MaterialType.transparency,
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
+    final Widget page = Stack(
+      fit: StackFit.expand,
+      children: [
+        if (bgFade > 0)
+          IgnorePointer(
+            child: Opacity(
+              opacity: bgFade,
+              child: _AccentBackground(
+                controller: _theme,
+                child: const SizedBox.expand(),
+              ),
+            ),
+          ),
+        Material(
+          type: MaterialType.transparency,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+            // ── Fondo de la TARJETA compacta (debajo del artwork) ──
+            if (compactFade > 0)
+              IgnorePointer(
+                child: Opacity(
+                  opacity: compactFade,
+                  child: Align(
+                    alignment: Alignment.topCenter,
+                    child: Container(
+                      height: kMiniPlayerCardHeight - 10,
+                      margin: const EdgeInsets.fromLTRB(12, 3, 12, 7),
+                      decoration: BoxDecoration(
+                        // Tinte del acento sobre un fondo cálido oscuro: la
+                        // tarjeta toma el color del álbum (como la referencia).
+                        // El card flotante usa el MISMO color de fondo que el
+                        // player expandido (el acento del álbum), sólido, en vez
+                        // del tinte cálido anterior.
+                        color: accent,
+                        borderRadius: BorderRadius.circular(20),
+                        // Sombra suave: la tarjeta flota sobre el contenido
+                        // (no hay banda opaca a todo el ancho).
+                        boxShadow: const [
+                          BoxShadow(
+                            color: Colors.black38,
+                            blurRadius: 16,
+                            offset: Offset(0, 4),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
             // ── Artwork COMPARTIDO: el mismo elemento en ambos estados ──
             _sharedArtwork(
               p: hp,
@@ -857,43 +923,20 @@ class _MobilePlayerOverlayState extends State<MobilePlayerOverlay>
               artTop: artTop,
             ),
 
-            // ── Contenido COMPACTO (la barra se va al INICIO de la transición) ──
+            // ── Contenido de la TARJETA compacta ──
             Positioned.fill(
               child: IgnorePointer(
-                ignoring: p > 0.05,
+                // La tarjeta es interactiva; solo se ignora cuando ya se
+                // desvaneció hacia el player expandido.
+                ignoring: compactFade <= 0,
                 child: Opacity(
-                  // Se desvanece rápido: desaparece por completo ya al ~15% de
-                  // la expansión (no se queda desvaneciéndose durante toda la
-                  // transición).
-                  opacity: ((1 - p * 6.7)).clamp(0.0, 1.0),
+                  opacity: compactFade,
                   child: Align(
                     alignment: Alignment.topCenter,
                     child: SizedBox(
-                      height: 60,
+                      height: kMiniPlayerCardHeight,
                       width: w,
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: Colors.black.withValues(alpha: 0.12),
-                        ),
-                        child: Stack(
-                          children: [
-                            // Fila centrada verticalmente (título/controles).
-                            Center(
-                              child: Padding(
-                                padding: const EdgeInsets.fromLTRB(70, 0, 8, 0),
-                                child: _compactPane(theme),
-                              ),
-                            ),
-                            // Progreso: línea fina en la base, DETRÁS de todo.
-                            Positioned(
-                              left: 0,
-                              right: 0,
-                              bottom: 0,
-                              child: _miniProgress(),
-                            ),
-                          ],
-                        ),
-                      ),
+                      child: _compactPane(theme),
                     ),
                   ),
                 ),
@@ -901,6 +944,10 @@ class _MobilePlayerOverlayState extends State<MobilePlayerOverlay>
             ),
 
             // ── Contenido EXPANDIDO (aparece al expandir) ─────────────
+            // Solo se MONTA cuando el panel ha crecido por encima de la
+            // tarjeta: con la tarjeta de 76dp su Column no cabe y Flutter
+            // pintaba el aviso de overflow ("BOTTOM OVERFLOWED") sobre ella.
+            if (widget.height > kMiniPlayerCardHeight + 24)
             Positioned.fill(
               child: IgnorePointer(
                 ignoring: p < 0.98,
@@ -921,9 +968,10 @@ class _MobilePlayerOverlayState extends State<MobilePlayerOverlay>
                 ),
               ),
             ),
-          ],
+            ],
+          ),
         ),
-      ),
+      ],
     );
     final ms = buildSw.elapsedMilliseconds;
     if (ms >= kBuildWatchdogMs) {
@@ -949,9 +997,10 @@ class _MobilePlayerOverlayState extends State<MobilePlayerOverlay>
     required double artTop,
   }) {
     final size = lerp(46, artSide, p);
-    final radius = lerp(6, 18, p);
-    final left = lerp(12, artLeft, p);
-    final top = lerp(7, artTop, p);
+    final radius = lerp(10, 18, p);
+    // 24 = margen de la tarjeta (12) + padding del contenido (12).
+    final left = lerp(24, artLeft, p);
+    final top = lerp(13, artTop, p);
 
     return Positioned(
       left: left,
@@ -1209,17 +1258,45 @@ class _MobilePlayerOverlayState extends State<MobilePlayerOverlay>
 
   double lerp(double a, double b, double t) => a + (b - a) * t.clamp(0.0, 1.0);
 
+  /// Abre el canal del artista desde su nombre en el player. Usa el
+  /// `artistChannelId` de la pista si lo tiene; si no, lo resuelve por
+  /// InnerTube (misma regla que la card de artista).
+  Future<void> _openArtistChannel(Track track) async {
+    final onOpen = widget.onOpenArtist;
+    if (onOpen == null) return;
+    var channelId = track.artistChannelId;
+    var name = track.artist;
+    if (channelId == null || channelId.isEmpty) {
+      try {
+        final owner = await context
+            .read<SearchService>()
+            .fetchTrackChannel(track.id.trim());
+        if (!mounted) return;
+        channelId = owner?.$1;
+        final resolvedName = owner?.$2;
+        if (resolvedName != null && resolvedName.isNotEmpty) {
+          name = resolvedName;
+        }
+      } catch (_) {
+        return;
+      }
+    }
+    if (channelId == null || channelId.isEmpty) return;
+    onOpen(YtmArtist(browseId: channelId, name: name));
+  }
+
   /// Barra compacta: título/artista + play/siguiente/favorito. Hoja reactiva:
   /// se reconstruye SOLO con los notifiers que muestra (pista, preparando,
   /// playing, buffering, favorito); el tick de posición no la toca.
   Widget _compactPane(ThemeData theme) {
-    return ListenableBuilder(      listenable: Listenable.merge([
+    const cream = Color(0xFFF3E7D3);
+    return ListenableBuilder(
+      listenable: Listenable.merge([
         _nTrack,
         _nPreparing,
         _nPreparingActive,
         _nPlaying,
         _nBuffering,
-        _nFav,
         _nAccent,
       ]),
       builder: (context, _) {
@@ -1227,115 +1304,97 @@ class _MobilePlayerOverlayState extends State<MobilePlayerOverlay>
         final loading = _nTrack.value == null && _nPreparingActive.value;
         final playing = _nPlaying.value;
         final buffering = _nBuffering.value;
-        final fav = _nFav.value;
-        return Row(
-          children: [
-            Expanded(
-              child: Column(
-
-                // Título/artista a la IZQUIERDA (junto al artwork), no
-                // centrados.
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    showing?.title ?? 'Scrup',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      fontWeight: FontWeight.w600,
-                      color: showing == null
-                          ? _staticWhiteA(0.8)
-                          : _staticWhite,
+        return Padding(
+          // El cover lo pinta el artwork compartido (24,13): el texto arranca
+          // a su derecha y los controles quedan con 12 de margen.
+          padding: const EdgeInsets.fromLTRB(82, 6, 12, 8),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    HoverUnderlineText(
+                      text: showing?.title ?? 'Scrup',
+                      maxLines: 1,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
+                        color: _staticWhite,
+                        height: 1.2,
+                      ),
+                      onTap: showing == null ? null : widget.onExpand,
+                    ),
+                    if (showing != null && showing.artist.isNotEmpty) ...[
+                      const SizedBox(height: 1),
+                      HoverUnderlineText(
+                        text: loading ? 'Cargando…' : showing.artist,
+                        maxLines: 1,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: _staticWhite.withValues(alpha: 0.72),
+                          height: 1.2,
+                        ),
+                        onTap: loading || widget.onOpenArtist == null
+                            ? null
+                            : () => _openArtistChannel(showing),
+                      ),
+                    ],
+                    const SizedBox(height: 5),
+                    _FlatProgress(pos: _nPos, dur: _nDur, color: _staticWhite),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 10),
+              if (loading)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  child: SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2.2,
+                      color: _staticWhite,
                     ),
                   ),
-                  if (showing != null && showing.artist.isNotEmpty)
-                    Text(
-                      loading ? 'Cargando…' : showing.artist,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: _staticWhiteA(0.85),
-                      ),
-                    ),
-                  if (showing == null)
-                    Text(
-                      'Nada en reproducción',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: _staticWhiteA(0.85),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-            if (loading)
-              const Padding(
-                padding: EdgeInsets.symmetric(horizontal: 12),
-                child: SizedBox(
-                  width: 20,
-                  height: 20,
-                  child: CircularProgressIndicator(strokeWidth: 2.5),
-                ),
-              )
-            else if (showing != null) ...[
-              IconButton(
-                color: _staticWhite,
-                // Loader dentro del botón de play mientras la pista carga.
-                icon: loading || buffering
-                    ? const SizedBox(
-                        width: 20,
-                        height: 20,
-                        child: CircularProgressIndicator(strokeWidth: 2.5),
-                      )
-                    : Icon(
-                        playing
-                            ? Icons.pause_rounded
-                            : Icons.play_arrow_rounded,
-                      ),
-                tooltip: playing ? 'Pausar' : 'Reproducir',
-                onPressed: () => _player.togglePlayPause(),
-              ),
-              IconButton(
-                color: _staticWhite,
-                icon: const Icon(Icons.skip_next_rounded),
-                tooltip: 'Siguiente',
-                onPressed: _goNext,
-              ),
-              IconButton(
-                color: fav ? _staticWhite : _staticWhiteA(0.85),
-                icon: Icon(
-                  fav ? Icons.favorite_rounded : Icons.favorite_border_rounded,
-                ),
-                tooltip: fav ? 'Quitar de favoritos' : 'Agregar a favoritos',
-                onPressed: _toggleFavorite,
-              ),
-            ],
-          ],
-        );
-      },
-    );
-  }
-
-  /// Línea de progreso de la barra compacta: hoja reactiva que escucha SOLO
-  /// posición/duración (1Hz) — el resto del overlay no se entera del tick.
-  Widget _miniProgress() {
-    return ListenableBuilder(
-      listenable: Listenable.merge([_nPos, _nDur]),
-      builder: (context, _) {
-        final dur = _nDur.value;
-        return FractionallySizedBox(
-          alignment: Alignment.centerLeft,
-          widthFactor: dur != null && dur.inMilliseconds > 0
-              ? (_nPos.value.inMilliseconds / dur.inMilliseconds).clamp(
-                  0.0,
-                  1.0,
                 )
-              : 0.0,
-          child: Container(
-            height: 3,
-            color: Colors.black.withValues(alpha: 0.35),
+              else ...[
+                // Play/pausa: cuadrado redondeado crema (como la referencia).
+                Material(
+                  color: cream,
+                  borderRadius: BorderRadius.circular(12),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(12),
+                    onTap: () => _player.togglePlayPause(),
+                    child: SizedBox(
+                      width: 46,
+                      height: 34,
+                      child: Icon(
+                        buffering
+                            ? Icons.hourglass_top_rounded
+                            : (playing
+                                  ? Icons.pause_rounded
+                                  : Icons.play_arrow_rounded),
+                        size: 20,
+                        color: const Color(0xFF1B1814),
+                      ),
+                    ),
+                  ),
+                ),
+                SizedBox(
+                  width: 40,
+                  height: 40,
+                  child: IconButton(
+                    padding: EdgeInsets.zero,
+                    iconSize: 22,
+                    color: _staticWhite,
+                    tooltip: 'Siguiente',
+                    icon: const Icon(Icons.skip_next_rounded),
+                    onPressed: _goNext,
+                  ),
+                ),
+              ],
+            ],
           ),
         );
       },
@@ -1535,13 +1594,15 @@ class _MobilePlayerOverlayState extends State<MobilePlayerOverlay>
                       if (track != null && track.artist.isNotEmpty)
                         Padding(
                           padding: const EdgeInsets.only(top: 2),
-                          child: Text(
-                            track.artist,
+                          child: HoverUnderlineText(
+                            text: track.artist,
                             maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
                             style: theme.textTheme.bodyMedium?.copyWith(
                               color: _staticWhiteA(0.85),
                             ),
+                            onTap: widget.onOpenArtist == null
+                                ? null
+                                : () => _openArtistChannel(track),
                           ),
                         ),
                     ],
@@ -2027,7 +2088,7 @@ class _LyricsPeek extends StatefulWidget {
   /// Notifica a la app cuando se abre/cierra (para bloquear el panel).
   final ValueChanged<bool>? onChanged;
 
-  /// Pista actual (para el modo compartir: título/artista/artwork).
+/// Pista actual (para el modo compartir: título/artista/artwork).
   final Track? track;
 
   /// Posición de reproducción (línea inicial de la selección de share).
@@ -2575,6 +2636,50 @@ class _LyricsPeekState extends State<_LyricsPeek> {
             ),
           );
         },
+    );
+  }
+}
+
+/// Progreso plano (línea redondeada) de la tarjeta compacta.
+class _FlatProgress extends StatelessWidget {
+  final ValueListenable<Duration> pos;
+  final ValueListenable<Duration?> dur;
+  final Color color;
+
+  const _FlatProgress({
+    required this.pos,
+    required this.dur,
+    required this.color,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: Listenable.merge([pos, dur]),
+      builder: (context, _) {
+        final total = dur.value?.inMilliseconds ?? 0;
+        final progress = total <= 0
+            ? 0.0
+            : (pos.value.inMilliseconds / total).clamp(0.0, 1.0);
+        return ClipRRect(
+          borderRadius: BorderRadius.circular(2),
+          child: SizedBox(
+            height: 4,
+            width: double.infinity,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                ColoredBox(color: color.withValues(alpha: 0.28)),
+                FractionallySizedBox(
+                  alignment: Alignment.centerLeft,
+                  widthFactor: progress,
+                  child: ColoredBox(color: color),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 }

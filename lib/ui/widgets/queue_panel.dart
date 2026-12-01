@@ -14,6 +14,7 @@ import '../../services/search_service.dart'
 import '../playlist_actions.dart';
 import '../theme_controller.dart';
 import 'cover_image.dart';
+import 'hover_underline_text.dart';
 import 'now_playing_cards.dart';
 import 'track_tile.dart';
 
@@ -697,6 +698,20 @@ class _NowPlayingPanelState extends State<_NowPlayingPanel> {
   /// when the track has no channelId).
   bool _artistLoading = false;
 
+  /// Abre el canal del artista desde la card o desde el nombre enlazado.
+  void _openArtist() {
+    final detail = _artistDetail;
+    if (detail == null) return;
+    widget.onOpenArtist?.call(
+      YtmArtist(
+        browseId: detail.browseId,
+        name: detail.name,
+        thumbnailUrl: detail.thumbnailUrl,
+        subscriberCount: detail.subscriberCount,
+      ),
+    );
+  }
+
   @override
   void initState() {
     super.initState();
@@ -933,33 +948,27 @@ class _NowPlayingPanelState extends State<_NowPlayingPanel> {
               ),
             ],
           ),
-          Text(
-            track.artist,
+          HoverUnderlineText(
+            text: track.artist,
             maxLines: 1,
-            overflow: TextOverflow.ellipsis,
             style: theme.textTheme.bodySmall?.copyWith(
               color: theme.colorScheme.onSurfaceVariant,
             ),
+            onTap: _artistDetail == null ? null : () => _openArtist(),
           ),
-          const SizedBox(height: 8),
+          // MISMO gap que entre las cards de letras y créditos
+          // ([kNowPlayingCardGap]): antes eran 8 y 14, y la separación
+          // artista→letras parecía menor que letras→créditos.
+          const SizedBox(height: kNowPlayingCardGap),
           ArtistInfoCard(
             track: track,
             detail: _artistDetail,
             loading: _artistLoading,
             theme: theme,
             l10n: l10n,
-            onOpen: _artistDetail == null
-                ? null
-                : () => widget.onOpenArtist?.call(
-                    YtmArtist(
-                      browseId: _artistDetail!.browseId,
-                      name: _artistDetail!.name,
-                      thumbnailUrl: _artistDetail!.thumbnailUrl,
-                      subscriberCount: _artistDetail!.subscriberCount,
-                    ),
-                  ),
+            onOpen: _artistDetail == null ? null : _openArtist,
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: kNowPlayingCardGap),
           // Cards de letras + créditos EXTRAÍDAS a [NowPlayingExtras] para
           // compartirlas con el player expandido de Android. El panel solo
           // alimenta la pista actual (las cargas viven en el widget nuevo).

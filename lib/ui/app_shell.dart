@@ -8,6 +8,7 @@ import 'package:provider/provider.dart';
 import 'package:window_manager/window_manager.dart';
 
 import '../core/binaries.dart';
+import '../core/track.dart';
 import '../data/database.dart';
 import '../l10n/generated/app_localizations.dart';
 import '../services/player_service.dart';
@@ -24,6 +25,7 @@ import 'views/playlist_detail_view.dart';
 import 'views/recap_view.dart';
 import 'views/search_view.dart';
 import 'views/settings_view.dart';
+import 'widgets/cover_image.dart';
 import 'widgets/custom_title_bar.dart';
 import 'widgets/fullscreen_player_view.dart';
 import 'widgets/mobile_player_overlay.dart';
@@ -783,7 +785,10 @@ class _AppShellState extends State<AppShell> {
     // con gestos el inset es pequeño, con 3 botones es más alto. La barra
     // crece con el inset para que sus iconos queden SIEMPRE por encima de los
     // controles de navegación del sistema (nunca debajo de ellos).
-    final double navBarH = 64 + MediaQuery.paddingOf(context).bottom;
+    // Altura REAL de la fila flotante (píldora de 56 + márgenes + inset):
+    // anclaje del mini-player para quedar pegado justo encima del nav.
+    final double navRowH =
+        70 + MediaQuery.paddingOf(context).bottom.clamp(0.0, 48.0);
 
     // `PrimaryScrollController.none` rompe la herencia del controller primario
     // que `ModalRoute` inyecta para TODA la ruta: sin esto, todas las listas
@@ -810,13 +815,17 @@ class _AppShellState extends State<AppShell> {
         if (didPop) return;
         _handleBackNavigation();
       },
-      child: Scaffold(
+      // Stack raíz a nivel de ruta: el nav y el panel del mini-player cuelgan
+      // de aquí (pantalla completa de la ruta), NO del área interna del
+      // Scaffold, para que su anclaje al borde inferior no dependa del layout
+      // del body. El Scaffold queda debajo con el contenido.
+      child: Stack(
+        children: [
+          Scaffold(
       // El teclado queda POR ENCIMA del app: no empuja nav bar ni mini-player
       // (combina con adjustPan del manifest para centrar el campo en foco).
       resizeToAvoidBottomInset: false,
-      body: Stack(
-        children: [
-          Column(
+      body: Column(
             children: [
               if (!_fullscreen && !mobile)
                 CustomTitleBar(
@@ -827,12 +836,7 @@ class _AppShellState extends State<AppShell> {
               Expanded(
                 child: mobile
                     // -- M�vil: sin title bar ni sidebars; todo el espacio --
-                    ? Padding(
-                        // El mini-player compacto (60dp) ahora es un overlay;
-                        // dejamos ese margen inferior para no tapar contenido.
-                        padding: const EdgeInsets.only(bottom: 60),
-                        child: _buildMobileContent(),
-                      )
+                    ? _buildMobileContent()
                     // -- Desktop: sidebar + contenido + cola --------------
                     : Row(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -865,41 +869,53 @@ class _AppShellState extends State<AppShell> {
                         ],
                       ),
               ),
-              // -- Móvil: el mini-player es ahora un OVERLAY arrastrable que
-              // se posiciona justo encima de la NavigationBar (en el Stack
-              // del body); aquí solo queda la NavigationBar.
-              if (mobile && !_fullscreen)
-                ValueListenableBuilder<double>(
-                  valueListenable: _playerExpansion,
-                  builder: (context, p, _) => Transform.translate(
-                    // La barra baja con la expansión del player y sale por
-                    // abajo, cediéndole todo el espacio a pantalla completa.
-                    offset: Offset(0, navBarH * p),
-                    child: _buildMobileNavBar(),
-                  ),
-                ),
             ],
           ),
+          ),
+          // ── Nav FLOTANTE ── Fijo abajo, siempre visible: va ANTES del
+          // panel del mini-player para que, al expandirse el player, el panel
+          // lo cubra (no hace falta deslizarlo fuera de pantalla).
+          if (mobile && !_fullscreen)
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              // Altura EXPLÍCITA: con solo `bottom`, el hijo recibe altura
+              // ilimitada y el hueco del círculo (SizedBox sin alto) se
+              // estiraba a Infinity → offset NaN y el nav dejaba de pintarse.
+              child: SizedBox(
+                height: navRowH,
+                child: _buildMobileNavBar(),
+              ),
+            ),
           if (mobile && !_fullscreen)
             ValueListenableBuilder<double>(
               valueListenable: _playerExpansion,
-              builder: (context, p, _) => Positioned(
-                // El borde inferior baja con la expansión (navBarH -> 0) para
+              builder: (context, p, _) {
+                // Nunca confiar en un porcentaje no finito: un NaN dejaba el
+                // panel (y el nav) sin geometría y desaparecían los dos.
+                final double pp = p.isFinite ? p.clamp(0.0, 1.0) : 0.0;
+                return Positioned(
+                // El borde inferior baja con la expansión (navRowH -> 0) para
                 // que el player use toda la pantalla, cubriendo la barra.
                 left: 0,
                 right: 0,
-                bottom: navBarH * (1 - p),
+                bottom: navRowH * (1 - pp),
                 child: Miniplayer(
-                  minHeight: 60,
+                  // MIN = 0: colapsado, el panel desaparece y la píldora del
+                  // mini-player vive en la fila del nav. Al tocar la píldora
+                  // se abre la tarjeta ([kMiniPlayerCardHeight]).
+                  minHeight: 0,
                   maxHeight: MediaQuery.sizeOf(context).height,
+                  // El fondo lo pinta la tarjeta redondeada del overlay.
+                  panelColor: Colors.transparent,
+                  // Tarjeta flotante, no modal: sin velo sobre la app.
+                  backgroundColor: Colors.transparent,
                   elevation: 8,
                   curve: Curves.easeOutCubic,
                   duration: const Duration(milliseconds: 320),
                   controller: _miniController,
                   lockPanel: _lyricsPanelLock,
-                  backgroundColor: Theme.of(context)
-                      .colorScheme
-                      .surfaceContainerHigh,
                   builder: (height, percentage) {
                     // Comparte el progreso con la NavigationBar (post-frame
                     // para no disparar rebuilds durante el build).
@@ -912,6 +928,10 @@ class _AppShellState extends State<AppShell> {
                       onOpenQueue: _openQueueMobile,
                       onClose: () => _miniController
                           .animateToHeight(state: PanelState.MIN),
+                      // Título del miniplayer → abre el player completo
+                      // (mismo gesto que arrastrar el panel hacia arriba).
+                      onExpand: () => _miniController
+                          .animateToHeight(state: PanelState.MAX),
                       // Al abrir/cerrar el sheet de letras se bloquea/
                       // desbloquea el panel para que el player no se cierre
                       // por arrastre. La card de letras del now playing abre
@@ -931,7 +951,8 @@ class _AppShellState extends State<AppShell> {
                     );
                   },
                 ),
-              ),
+                );
+              },
             ),
           if (_showFsOverlay)
             Positioned.fill(
@@ -952,7 +973,6 @@ class _AppShellState extends State<AppShell> {
               ),
             ),
         ],
-      ),
       ),
       ),
       ),
@@ -1054,6 +1074,8 @@ class _AppShellState extends State<AppShell> {
                   ? _closeLyrics()
                   : _openLyrics(),
               onToggleQueue: () => _setQueueOpen(!_queueOpen),
+              // Nombre del artista en la barra inferior → detalle del canal.
+              onOpenArtist: _openArtistDetail,
             ),
           ),
         ),
@@ -1224,47 +1246,159 @@ class _AppShellState extends State<AppShell> {
   // SafeArea (inset inferior) que lo hac�a M�S ALTO en edge-to-edge. Solo
   // iconos (sin etiquetas) y sin efecto de pulso al presionar.
   Widget _buildMobileNavBar() {
-    final cs = Theme.of(context).colorScheme;
-    final defs = <(IconData, int)>[
-      (Icons.home_rounded, 0),
-      (Icons.search_rounded, 1),
-      (Icons.library_music_rounded, 2),
-      (Icons.settings_rounded, 3),
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    final l10n = AppLocalizations.of(context);
+    final defs = <(IconData, String, int)>[
+      (Icons.home_rounded, l10n.home, 0),
+      (Icons.search_rounded, l10n.searchTitle, 1),
+      (Icons.library_music_rounded, l10n.library, 2),
+      (Icons.settings_rounded, l10n.settings, 3),
     ];
-    // Inset inferior del sistema: en edge-to-edge la barra se extiende POR
-    // DEBAJO de los controles de navegación (transparentes); los iconos
-    // quedan en la franja de 64dp superior, siempre por encima de gestos / 3
-    // botones.
-    final double bottomInset = MediaQuery.paddingOf(context).bottom;
-    return Material(
-      color: Colors.black,
-      child: SizedBox(
-        height: 64 + bottomInset,
-        child: Padding(
-          // Respiro inferior: separa un poco los iconos de los botones de
-          // navegaci�n del sistema (gestos / 3 botones) en edge-to-edge.
-          padding: EdgeInsets.only(bottom: 6 + bottomInset),
+    // Inset inferior del sistema: en edge-to-edge la píldora flota por encima
+    // de los controles de navegación (gestos / 3 botones).
+    // Acotado: un inset gigante (algunos OEM lo reportan mal con el teclado)
+    // empujaba la píldora al centro de la pantalla.
+    final double bottomInset =
+        MediaQuery.paddingOf(context).bottom.clamp(0.0, 48.0);
+    final player = context.read<PlayerService>();
+    return StreamBuilder<Track?>(
+      stream: player.currentTrack,
+      initialData: player.currentTrackValue,
+      builder: (context, trackSnap) {
+        final hasTrack = trackSnap.data != null;
+        return ValueListenableBuilder<double>(
+          valueListenable: _playerExpansion,
+          builder: (context, rawP, _) {
+            final p = rawP.isFinite ? rawP.clamp(0.0, 1.0) : 0.0;
+        // Con el player cerrado el círculo del mini-player reserva su hueco
+        // (56 + 8) y la píldora llega justo hasta él. Al abrir la tarjeta el
+        // círculo desaparece y la píldora se EXPANDE hasta el margen derecho;
+        // al volver el círculo, se encoge otra vez.
+        // Sin pista de reproducción: ocultar el círculo y dejar que el
+        // nav se expanda hasta el margen derecho.
+        final circleSpace = hasTrack
+            ? (1 - ((p - 0.004) / 0.05).clamp(0.0, 1.0))
+            : 0.0;
+        final collapsed = p < 0.01;
+        // Con el círculo presente la píldora no tiene ancho para la etiqueta
+        // ("Ho..."): la mostramos solo cuando se expande al abrir la tarjeta.
+        final showLabel = circleSpace < 0.01;
+        return Padding(
+          padding: EdgeInsets.fromLTRB(12, 6, 12, 8 + bottomInset),
           child: Row(
+            // Ancho explícito: la píldora debe llegar hasta el hueco del
+            // círculo aunque el padre dé restricciones sueltas.
+            mainAxisSize: MainAxisSize.max,
             children: [
-              for (final d in defs)
-                Expanded(
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: () => _selectMobileNav(d.$2),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(
-                          d.$1,
-                          size: 26,
-                          color: _mobileNavIndex == d.$2
-                              ? cs.primary
-                              : cs.onSurfaceVariant,
+              Expanded(
+                child: Container(
+                  height: 56,
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  decoration: BoxDecoration(
+                    color: cs.surfaceContainerHigh.withValues(alpha: 0.94),
+                    borderRadius: BorderRadius.circular(28),
+                    border: Border.all(
+                      color: cs.outlineVariant.withValues(alpha: 0.22),
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      for (final d in defs)
+                        Expanded(
+                          // El activo con etiqueta recibe el doble de ancho:
+                          // con celdas iguales el texto quedaba en "Ho...".
+                          flex: showLabel && d.$3 == _mobileNavIndex ? 2 : 1,
+                          child: _navItem(theme, d, showLabel: showLabel),
                         ),
-                      ],
+                    ],
+                  ),
+                ),
+              ),
+              SizedBox(width: 8 * circleSpace),
+              // Hueco animado del círculo: se recorta (no se comprime) para
+              // que la píldora ocupe todo el ancho al abrir la tarjeta.
+              SizedBox(
+                width: 56 * circleSpace,
+                // Alto fijo: el hueco nunca debe crecer con el eje vertical
+                // del Row (Ilimitado dentro del Positioned).
+                height: 56,
+                child: ClipRect(
+                  child: OverflowBox(
+                    maxWidth: 56,
+                    alignment: Alignment.centerRight,
+                    child: AnimatedOpacity(
+                      opacity: collapsed ? 1 : 0,
+                      duration: const Duration(milliseconds: 160),
+                      child: IgnorePointer(
+                        ignoring: !collapsed,
+                        child: _CollapsedMiniPlayerButton(
+                          onTap: () => _miniController.animateToHeight(
+                            height: kMiniPlayerCardHeight,
+                            duration: const Duration(milliseconds: 260),
+                          ),
+                        ),
+                      ),
                     ),
                   ),
                 ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  },
+);
+  }
+
+  /// Ítem del nav flotante: el activo se estira con su etiqueta en un chip
+  /// (como la referencia); el resto queda solo con icono.
+  Widget _navItem(
+    ThemeData theme,
+    (IconData, String, int) def, {
+    required bool showLabel,
+  }) {
+    final cs = theme.colorScheme;
+    final active = _mobileNavIndex == def.$3;
+    final labelled = active && showLabel;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () => _selectMobileNav(def.$3),
+      child: Center(
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 220),
+          curve: Curves.easeOutCubic,
+          padding: EdgeInsets.symmetric(
+            horizontal: active ? 12 : 8,
+            vertical: 8,
+          ),
+          decoration: BoxDecoration(
+            color: active ? cs.surfaceContainerHighest : Colors.transparent,
+            borderRadius: BorderRadius.circular(20),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                def.$1,
+                size: 23,
+                color: active ? cs.onSurface : cs.onSurfaceVariant,
+              ),
+              if (labelled) ...[
+                const SizedBox(width: 7),
+                Flexible(
+                  child: Text(
+                    def.$2,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                      color: cs.onSurface,
+                    ),
+                  ),
+                ),
+              ],
             ],
           ),
         ),
@@ -1367,5 +1501,101 @@ class _AppShellState extends State<AppShell> {
   int get _mobileNavIndex {
     if (_showSettings) return 3;
     return _selectedIndex;
+  }
+}
+
+/// Píldora circular del mini-player colapsado: se muestra a la derecha del
+/// nav flotante. Al tocarla se abre la tarjeta del reproductor.
+class _CollapsedMiniPlayerButton extends StatelessWidget {
+  final VoidCallback onTap;
+
+  const _CollapsedMiniPlayerButton({required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final player = context.read<PlayerService>();
+    return StreamBuilder<Track?>(
+      stream: player.currentTrack,
+      initialData: player.currentTrackValue,
+      builder: (context, trackSnap) {
+        final track = trackSnap.data;
+        if (track == null) return const SizedBox.shrink();
+        final cs = Theme.of(context).colorScheme;
+        return StreamBuilder<Duration>(
+          stream: player.position,
+          initialData: player.positionValue,
+          builder: (context, posSnap) {
+            return StreamBuilder<Duration?>(
+              stream: player.duration,
+              initialData: player.durationValue,
+              builder: (context, durSnap) {
+                final pos = posSnap.data ?? Duration.zero;
+                final dur = durSnap.data;
+                final progress = (dur != null && dur.inMilliseconds > 0)
+                    ? (pos.inMilliseconds / dur.inMilliseconds).clamp(0.0, 1.0)
+                    : 0.0;
+                return GestureDetector(
+                  onTap: onTap,
+                  child: SizedBox(
+                    width: 56,
+                    height: 56,
+                    child: Stack(
+                      alignment: Alignment.center,
+                      children: [
+                        // Borde (anillo) que muestra el progreso: el arco
+                        // relleno avanza con la posición de reproducción.
+                        // Tamaño 52 para que el anillo (strokeWidth 3) no se
+                        // corte en los bordes del hueco de 56.
+                        SizedBox(
+                          width: 52,
+                          height: 52,
+                          child: CircularProgressIndicator(
+                            value: progress,
+                            strokeWidth: 3,
+                            backgroundColor:
+                                cs.outlineVariant.withValues(alpha: 0.25),
+                            valueColor: AlwaysStoppedAnimation<Color>(
+                              cs.primary,
+                            ),
+                          ),
+                        ),
+                        // Carátula circular.
+                        Container(
+                          width: 48,
+                          height: 48,
+                          decoration: const BoxDecoration(
+                            shape: BoxShape.circle,
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.black38,
+                                blurRadius: 10,
+                                offset: Offset(0, 3),
+                              ),
+                            ],
+                          ),
+                          child: ClipOval(
+                            child: CoverImage(
+                              source: track.thumbnailUrl,
+                              fit: BoxFit.cover,
+                              fallback: ColoredBox(
+                                color: cs.surfaceContainerHighest,
+                                child: Icon(
+                                  Icons.music_note_rounded,
+                                  color: cs.onSurfaceVariant,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              },
+            );
+          },
+        );
+      },
+    );
   }
 }

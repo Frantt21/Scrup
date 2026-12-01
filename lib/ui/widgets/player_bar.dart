@@ -11,11 +11,13 @@ import '../../services/artwork_cache_service.dart';
 import '../../services/audio_cache_service.dart';
 import '../../services/player_service.dart';
 import '../../services/playlist_download_service.dart';
+import '../../services/search_service.dart' show SearchService, YtmArtist;
 import '../playlist_actions.dart';
 import '../theme_controller.dart';
 import '../widgets/context_menu_item.dart';
 import 'cover_image.dart';
 import 'edit_metadata_dialog.dart';
+import 'hover_underline_text.dart';
 import 'scrup_toasts.dart';
 import '../../services/artwork_palette_service.dart';
 import '../../services/palette_cache_store.dart';
@@ -30,10 +32,14 @@ class PlayerBar extends StatefulWidget {
   final VoidCallback onToggleLyrics;
   final VoidCallback onToggleQueue;
 
+  /// Nombre del artista en la barra → detalle del canal.
+  final ValueChanged<YtmArtist>? onOpenArtist;
+
   const PlayerBar({
     super.key,
     this.queueOpen = false,
     this.lyricsOpen = false,
+    this.onOpenArtist,
     required this.onToggleLyrics,
     required this.onToggleQueue,
   });
@@ -257,6 +263,32 @@ class _PlayerBarState extends State<PlayerBar>
       await db.addToPlaylist(_favoritesId, track);
       keepPlaylistOffline(db, downloads, _favoritesId, track);
     }
+  }
+
+  /// Abre el canal del artista desde el nombre en la barra. Usa el
+  /// `artistChannelId` de la pista o lo resuelve por InnerTube.
+  Future<void> _openArtistChannel(Track track) async {
+    final onOpen = widget.onOpenArtist;
+    if (onOpen == null) return;
+    var channelId = track.artistChannelId;
+    var name = track.artist;
+    if (channelId == null || channelId.isEmpty) {
+      try {
+        final owner = await context
+            .read<SearchService>()
+            .fetchTrackChannel(track.id.trim());
+        if (!mounted) return;
+        channelId = owner?.$1;
+        final resolvedName = owner?.$2;
+        if (resolvedName != null && resolvedName.isNotEmpty) {
+          name = resolvedName;
+        }
+      } catch (_) {
+        return;
+      }
+    }
+    if (channelId == null || channelId.isEmpty) return;
+    onOpen(YtmArtist(browseId: channelId, name: name));
   }
 
   @override
@@ -559,13 +591,15 @@ class _PlayerBarState extends State<PlayerBar>
                     );
                   },
                 ),
-                Text(
-                  _track!.artist,
+                HoverUnderlineText(
+                  text: _track!.artist,
                   maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: mutedAccent,
                   ),
+                  onTap: widget.onOpenArtist == null
+                      ? null
+                      : () => _openArtistChannel(_track!),
                 ),
               ],
             ),
