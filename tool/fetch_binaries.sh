@@ -55,12 +55,18 @@ case "$PLATFORM" in
     rm -f "$ZIP"
     ;;
   linux)
-    # Build estático (johnvansickle): ffmpeg-release-amd64-static.tar.xz
+    # Build estático (BtbN, GitHub releases; johnvansickle.com da timeouts en CI).
+    case "$(uname -m)" in
+      x86_64|amd64) FFMPEG_ARCH="linux64" ;;
+      aarch64|arm64) FFMPEG_ARCH="linuxarm64" ;;
+      *) echo "Arquitectura Linux no soportada para ffmpeg: $(uname -m)"; exit 1 ;;
+    esac
     TAR="$DEST/ffmpeg-tmp.tar.xz"
-    echo "==> Descargando ffmpeg (johnvansickle static)..."
-    curl -L --fail --progress-bar -o "$TAR" "https://johnvansickle.com/ffmpeg/releases/ffmpeg-release-amd64-static.tar.xz"
+    FFMPEG_URL="https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-${FFMPEG_ARCH}-gpl.tar.xz"
+    echo "==> Descargando ffmpeg (BtbN ${FFMPEG_ARCH})..."
+    curl -L --fail --retry 3 --progress-bar -o "$TAR" "$FFMPEG_URL"
     rm -f "$DEST/ffmpeg/ffmpeg" "$DEST/ffmpeg/ffprobe"
-    tar -xJf "$TAR" -C "$DEST/ffmpeg" --strip-components=1 --wildcards "*/ffmpeg" "*/ffprobe"
+    tar -xJf "$TAR" -C "$DEST/ffmpeg" --strip-components=2 --wildcards "*/bin/ffmpeg" "*/bin/ffprobe"
     rm -f "$TAR"
     if [ ! -x "$DEST/ffmpeg/ffmpeg" ] || [ ! -x "$DEST/ffmpeg/ffprobe" ]; then
       echo "ERROR: la extracción de ffmpeg no produjo los binarios esperados" >&2

@@ -120,6 +120,18 @@ class Binaries {
     return null;
   }
 
+  static String _linuxMachine() {
+    try {
+      return Process.runSync(
+        'uname',
+        ['-m'],
+        environment: Platform.environment,
+      ).stdout.toString().trim().toLowerCase();
+    } catch (_) {
+      return '';
+    }
+  }
+
   static String? _platformUrlYtDlp() {
     const base = 'https://github.com/yt-dlp/yt-dlp/releases/latest/download';
     if (Platform.isWindows) return '$base/yt-dlp.exe';
@@ -127,14 +139,7 @@ class Binaries {
     if (Platform.isLinux) {
       // El asset genérico "yt-dlp" es un zipapp que exige Python >= 3.11 en
       // el sistema; los builds standalone funcionan sin Python.
-      var arch = '';
-      try {
-        arch = Process.runSync(
-          'uname',
-          ['-m'],
-          environment: Platform.environment,
-        ).stdout.toString().trim().toLowerCase();
-      } catch (_) {}
+      final arch = _linuxMachine();
       if (arch.contains('aarch64') || arch.contains('arm64')) {
         return '$base/yt-dlp_linux_aarch64';
       }
@@ -149,7 +154,13 @@ class Binaries {
       return 'https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip';
     }
     if (Platform.isLinux) {
-      return 'https://johnvansickle.com/ffmpeg/releases/ffmpeg-release-amd64-static.tar.xz';
+      // johnvansickle.com suele dar timeouts; BtbN publica en GitHub releases.
+      const base = 'https://github.com/BtbN/FFmpeg-Builds/releases/download/latest';
+      final arch = _linuxMachine();
+      if (arch.contains('aarch64') || arch.contains('arm64')) {
+        return '$base/ffmpeg-master-latest-linuxarm64-gpl.tar.xz';
+      }
+      return '$base/ffmpeg-master-latest-linux64-gpl.tar.xz';
     }
     if (Platform.isMacOS) {
       final version = '7.1';
@@ -329,16 +340,32 @@ class Binaries {
       }
       final tar = _which('tar');
       if (tar == null) return false;
-      final extract = await _runDownloadWithProgress(tar, [
-        '-xJf',
-        tarPath,
-        '-C',
-        ffmpegDir,
-        '--strip-components=1',
-        '--wildcards',
-        '*/ffmpeg',
-        '*/ffprobe',
-      ], label: 'ffmpeg');
+      final extractArgs = Platform.isLinux
+          ? [
+              '-xJf',
+              tarPath,
+              '-C',
+              ffmpegDir,
+              '--strip-components=2',
+              '--wildcards',
+              '*/bin/ffmpeg',
+              '*/bin/ffprobe',
+            ]
+          : [
+              '-xJf',
+              tarPath,
+              '-C',
+              ffmpegDir,
+              '--strip-components=1',
+              '--wildcards',
+              '*/ffmpeg',
+              '*/ffprobe',
+            ];
+      final extract = await _runDownloadWithProgress(
+        tar,
+        extractArgs,
+        label: 'ffmpeg',
+      );
       if (extract.exitCode != 0) {
         debugPrint('[Scrup] ffmpeg tar extract failed: ${extract.stderr}');
         return false;
