@@ -1,13 +1,10 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 
-import '../../core/binaries.dart';
 import '../../data/database.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../services/audio_cache_service.dart';
+import 'cover_image.dart';
 import 'scrup_toasts.dart';
-import 'segmented_pills.dart';
 
 /// Diálogo de descargas de settings: tabs (pills) por playlist con el
 /// espacio usado por las canciones descargadas de cada una, más la pestaña
@@ -46,32 +43,6 @@ class _DownloadsDialogState extends State<DownloadsDialog> {
     if (_started) return;
     _started = true;
     _tabsFuture = _buildTabs();
-  }
-
-  // Resolución de artworks en caliente: memo url → FileImage decodificado.
-  // El listado vive en un ListView virtualizado: al scrollear cada fila que
-  // entra se remonta y CoverImage vuelve a resolver el path (exists+touch
-  // por URL, I/O síncrono en el UI thread del diálogo). Con cientos de
-  // filas eso congela el drag del scrollbar. Con el memo, cada URL se
-  // resuelve UNA vez por sesión y el provider queda en el cache de imágenes
-  // de Flutter (re-decode cero al re-aparecer la fila).
-  final Map<String, ImageProvider> _imageMemo = {};
-
-  ImageProvider? _imageFor(String? url) {
-    if (url == null || url.isEmpty) return null;
-    final hit = _imageMemo[url];
-    if (hit != null) return hit;
-    // FileImage con ResizeImage: la decodificación queda registrada en el
-    // cache de imágenes incluso antes del primer paint (precache en el
-    // futuro), y a 96px pesa una fracción del original en GPU.
-    final provider = ResizeImage(
-      FileImage(File(url)),
-      width: 96,
-      height: 96,
-      policy: ResizeImagePolicy.exact,
-    );
-    _imageMemo[url] = provider;
-    return provider;
   }
 
   void _reload() {
@@ -150,36 +121,52 @@ class _DownloadsDialogState extends State<DownloadsDialog> {
             return Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // Desktop: MISMO grupo segmentado que los tabs de la
-                // biblioteca (scroll horizontal si hay muchas playlists).
-                // Móvil: pills sueltas que bajan de línea (Wrap).
-                if (Binaries.isDesktop)
-                  SegmentedPills<int>(
-                    selected: active.id,
-                    onChanged: (id) => setState(() => _selectedTabId = id),
-                    scrollable: true,
-                    items: [
-                      for (final tab in tabs.list)
-                        SegmentedPill(
-                          value: tab.id,
-                          label: tab.label,
-                          badge: _fmtBytes(tab.totalBytes),
+                // Selector de playlist con el MISMO estilo de campo y menú
+                // que los dropdowns de Ajustes (idioma / playlist): radio
+                // 14, superficie al 0.35, borde sutil y flecha en el acento.
+                Builder(
+                  builder: (fieldContext) => InkWell(
+                    borderRadius: BorderRadius.circular(14),
+                    mouseCursor: SystemMouseCursors.click,
+                    focusColor: Colors.transparent,
+                    hoverColor: Colors.white.withValues(alpha: 0.04),
+                    onTap: () => _openTabMenu(fieldContext, tabs),
+                    child: Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 12,
+                      ),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(14),
+                        color: theme.colorScheme.surfaceContainerHighest
+                            .withValues(alpha: 0.35),
+                        border: Border.all(
+                          color: Colors.white.withValues(alpha: 0.06),
                         ),
-                    ],
-                  )
-                else
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      for (final tab in tabs.list)
-                        _Pill(
-                          tab: tab,
-                          selected: active == tab,
-                          onTap: () => setState(() => _selectedTabId = tab.id),
-                        ),
-                    ],
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              '${active.label} · ${_fmtBytes(active.totalBytes)}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.bodyLarge?.copyWith(
+                                color: theme.colorScheme.onSurface,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Icon(
+                            Icons.keyboard_arrow_down_rounded,
+                            color: theme.colorScheme.primary,
+                          ),
+                        ],
+                      ),
+                    ),
                   ),
+                ),
                 const SizedBox(height: 12),
                 if (active.files.isEmpty)
                   Expanded(
@@ -215,16 +202,24 @@ class _DownloadsDialogState extends State<DownloadsDialog> {
                             child: SizedBox(
                               width: 44,
                               height: 44,
-                              // Artwork vía provider MEMOIZADO (ver
-                              // _imageFor): sin I/O por remount de fila —
-                              // el drag del scrollbar no se congela.
-                              // gaplessPlayback: al re-entrar la fila el
-                              // provider ya está en el cache de imágenes,
-                              // no hay flash del fallback.
-                              child: _ArtThumb(
-                                provider: _imageFor(meta?.thumbnailUrl),
-                                iconColor: theme.colorScheme.onSurfaceVariant,
-                                boxColor: theme.colorScheme.surfaceContainerHigh,
+                              // `thumbnailUrl` es una URL remota
+                              // (https://yt3…), no una ruta local: CoverImage
+                              // la descarga y sirve desde el caché en disco
+                              // (y su memo evita I/O por remount de fila).
+                              child: CoverImage(
+                                source: meta?.thumbnailUrl,
+                                cacheWidth: 96,
+                                fit: BoxFit.cover,
+                                fallback: ColoredBox(
+                                  color: theme
+                                      .colorScheme
+                                      .surfaceContainerHigh,
+                                  child: Icon(
+                                    Icons.music_note_rounded,
+                                    size: 20,
+                                    color: theme.colorScheme.onSurfaceVariant,
+                                  ),
+                                ),
                               ),
                             ),
                           ),
@@ -283,6 +278,48 @@ class _DownloadsDialogState extends State<DownloadsDialog> {
         ),
       ],
     );
+  }
+
+  /// Menú del selector de pestañas: mismo patrón que los dropdowns de
+  /// Ajustes (showMenu anclado al campo, ancho y esquinas del propio campo).
+  Future<void> _openTabMenu(BuildContext fieldContext, _TabsData tabs) async {
+    final box = fieldContext.findRenderObject()! as RenderBox;
+    final overlay =
+        Overlay.of(fieldContext).context.findRenderObject()! as RenderBox;
+    final width = box.size.width;
+    final id = await showMenu<int>(
+      context: context,
+      position: RelativeRect.fromRect(
+        Rect.fromPoints(
+          box.localToGlobal(Offset.zero, ancestor: overlay),
+          box.localToGlobal(
+            box.size.bottomRight(Offset.zero),
+            ancestor: overlay,
+          ),
+        ),
+        Offset.zero & overlay.size,
+      ),
+      constraints: BoxConstraints(
+        minWidth: width,
+        maxWidth: width,
+        maxHeight: 380,
+      ),
+      clipBehavior: Clip.antiAlias,
+      items: [
+        for (final tab in tabs.list)
+          PopupMenuItem<int>(
+            value: tab.id,
+            height: 44,
+            child: Text(
+              '${tab.label} · ${_fmtBytes(tab.totalBytes)}',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+      ],
+    );
+    if (id == null || !mounted) return;
+    setState(() => _selectedTabId = id);
   }
 
   Future<_TabsData> _buildTabs() async {
@@ -346,62 +383,7 @@ class _DownloadsDialogState extends State<DownloadsDialog> {
       tabs.add(_TabData(id: pl.id, label: pl.name, files: plFiles));
     }
 
-    // Precache de TODOS los artworks visibles (96px, batch): al scrollear,
-    // las filas que entran encuentran el decode hecho — sin I/O ni jank en
-    // el drag. Falla silenciosa: sin cache el errorBuilder pinta el
-    // placeholder. Se hace solo si el diálogo sigue montado (después de los
-    // awaits del pipeline).
-    if (!mounted) return _TabsData(list: tabs, all: all, meta: meta);
-    try {
-      for (final r in meta.values) {
-        final path = r.thumbnailUrl;
-        if (path == null || path.isEmpty) continue;
-        final provider = _imageFor(path);
-        if (provider != null) {
-          precacheImage(provider, context).catchError((_) {});
-        }
-      }
-    } catch (_) {}
-
     return _TabsData(list: tabs, all: all, meta: meta);
-  }
-}
-
-/// Artwork de una fila: pinta el provider si existe, o el placeholder de
-/// nota musical. Sin CoverImage (I/O de resolución por remount) y sin
-/// MemoryImage vacía (decoder fallaría en cada intento).
-class _ArtThumb extends StatelessWidget {
-  const _ArtThumb({
-    required this.provider,
-    required this.iconColor,
-    required this.boxColor,
-  });
-  final ImageProvider? provider;
-  final Color iconColor;
-  final Color boxColor;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = provider;
-    if (p == null) {
-      return ColoredBox(
-        color: boxColor,
-        child: Icon(
-          Icons.music_note_rounded,
-          size: 20,
-          color: iconColor,
-        ),
-      );
-    }
-    return Image(
-      image: p,
-      fit: BoxFit.cover,
-      gaplessPlayback: true,
-      errorBuilder: (_, _, _) => ColoredBox(
-        color: boxColor,
-        child: Icon(Icons.music_note_rounded, size: 20, color: iconColor),
-      ),
-    );
   }
 }
 
@@ -424,55 +406,6 @@ class _TabData {
   final String label;
   final List<CachedTrackFile> files;
   int get totalBytes => files.fold(0, (sum, f) => sum + f.sizeBytes);
-}
-
-class _Pill extends StatelessWidget {
-  const _Pill({required this.tab, required this.selected, required this.onTap});
-  final _TabData tab;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return InkWell(
-      borderRadius: BorderRadius.circular(20),
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(20),
-          color: selected
-              ? theme.colorScheme.primary
-              : theme.colorScheme.surfaceContainerHighest.withValues(
-                  alpha: 0.5,
-                ),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              tab.label,
-              style: theme.textTheme.labelLarge?.copyWith(
-                color: selected
-                    ? theme.colorScheme.onPrimary
-                    : theme.colorScheme.onSurface,
-              ),
-            ),
-            const SizedBox(width: 6),
-            Text(
-              _fmtBytes(tab.totalBytes),
-              style: theme.textTheme.labelSmall?.copyWith(
-                color: selected
-                    ? theme.colorScheme.onPrimary.withValues(alpha: 0.8)
-                    : theme.colorScheme.onSurfaceVariant,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
 }
 
 String _fmtBytes(int bytes) {
