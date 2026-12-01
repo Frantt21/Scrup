@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
 
 class BinaryDownloadStatus {
   const BinaryDownloadStatus({
@@ -38,6 +39,30 @@ class Binaries {
   }
 
   static String get _exeExt => Platform.isWindows ? '.exe' : '';
+
+  /// Directorio de herramientas ESCRIBIBLE del usuario
+  /// (`<application support>/tools`), separado del bundle empaquetado, que
+  /// en AppImage/Flatpak es de solo lectura. Ahí viven las actualizaciones
+  /// descargadas (sobre todo yt-dlp) y SIEMPRE tienen prioridad sobre el
+  /// binario empaquetado.
+  static String? _toolsDir;
+
+  /// Resuelve (una vez) el directorio escribible de herramientas. No-op en
+  /// móvil, donde los sidecars los gestiona youtubedl-android.
+  static Future<void> init() async {
+    if (isMobile || _toolsDir != null) return;
+    try {
+      final base = await getApplicationSupportDirectory();
+      final dir = Directory(p.join(base.path, 'tools'));
+      await dir.create(recursive: true);
+      _toolsDir = dir.path;
+    } catch (e) {
+      debugPrint('[Scrup] no se pudo preparar el dir de herramientas: $e');
+    }
+  }
+
+  /// Directorio escribible de herramientas (solo si [init] ya corrió).
+  static String? get writableToolsDir => _toolsDir;
 
   // ── Toolchain Android (CPython + yt-dlp) ────────────────────────────────
   // Generada por tool/fetch_android_toolchain.sh y empaquetada como ASSETS
@@ -356,6 +381,7 @@ class Binaries {
   }
 
   static Future<bool> ensureSidecarsPresent() async {
+    await init();
     if (_ytdlpPath != null && _ffmpegPath != null) return true;
 
     // Quick check: search known locations before downloading.
@@ -367,6 +393,10 @@ class Binaries {
     final root = projectRoot;
     if (root != null) {
       downloadDir = p.join(root, 'bin', _platformDir);
+    } else if (_toolsDir != null) {
+      // Paquete instalado (AppImage/Flatpak): el bundle es de solo lectura,
+      // así que lo que falte se descarga al dir escribible del usuario.
+      downloadDir = _toolsDir!;
     } else {
       try {
         final exeDir = p.dirname(Platform.resolvedExecutable);
@@ -394,6 +424,134 @@ class Binaries {
     ytdlpPath;
     ffmpegPath;
     return true;
+  }
+
+  // ── Actualización de yt-dlp (dir escribible) ────────────────────────────
+
+  /// Comprueba si hay una versión más nueva de yt-dlp y la descarga al dir
+  /// escribible del usuario (throttle de 24 h). Best-effort: nunca lanza y no
+  /// debe esperarse (se invoca con `unawaited`). Necesario en AppImage/Flatpak:
+  /// el yt-dlp empaquetado no puede autoactualizarse (bundle read-only) y
+  /// YouTube acaba rompiendo versiones antiguas.
+  static Future<void> maybeUpdateYtDlp({bool force = false}) async {
+    if (isMobile) return;
+    await init();
+    final dir = _toolsDir;
+    if (dir == null) return;
+
+    final stamp = File(p.join(dir, '.ytdlp-checked'));
+    if (!force) {
+      try {
+        if (stamp.existsSync()) {
+          final age = DateTime.now().difference(stamp.statSync().modified);
+          if (age < const Duration(hours: 24)) return;
+        }
+      } catch (_) {}
+    }
+
+    final tmpDir = Directory(p.join(dir, '.update'));
+    try {
+      final current = await _ytDlpVersion(ytdlpPath);
+      // Sin yt-dlp local no es una actualización: de la primera instalación se
+      // encarga `ensureSidecarsPresent` (evita dos descargas en paralelo).
+      if (current == null) return;
+      final remote = await _fetchLatestYtDlpVersion();
+      if (remote == null) return;
+      if (_compareDatedVersions(remote, current) <= 0) {
+        await _writeStamp(stamp);
+        return;
+      }
+
+      debugPrint('[Scrup] yt-dlp: $current -> $remote (descargando)');
+      await tmpDir.create(recursive: true);
+      final ok = await _downloadYtDlp(tmpDir.path);
+      if (!ok) return;
+      final src = File(p.join(tmpDir.path, 'yt-dlp$_exeExt'));
+      if (!src.existsSync()) return;
+
+      final dst = File(p.join(dir, 'yt-dlp$_exeExt'));
+      try {
+        // Windows no permite renombrar sobre un fichero en uso: si falla se
+        // deja la versión anterior y se reintenta en el siguiente arranque.
+        if (dst.existsSync()) await dst.delete();
+      } catch (_) {
+        return;
+      }
+      await src.rename(dst.path);
+      _ensureExecutable(dst.path);
+      _ytdlpPath = null; // re-resolver: ahora gana el del dir escribible
+      ytdlpPath;
+      await _writeStamp(stamp);
+      debugPrint('[Scrup] yt-dlp actualizado -> ${_ytdlpPath ?? "?"}');
+    } catch (e) {
+      debugPrint('[Scrup] yt-dlp update check falló: $e');
+    } finally {
+      try {
+        if (tmpDir.existsSync()) await tmpDir.delete(recursive: true);
+      } catch (_) {}
+    }
+  }
+
+  static Future<void> _writeStamp(File stamp) async {
+    try {
+      await stamp.writeAsString('${DateTime.now().toIso8601String()}\n');
+    } catch (_) {}
+  }
+
+  static Future<String?> _ytDlpVersion(String? exe) async {
+    if (exe == null) return null;
+    try {
+      final res = await Process.run(
+        exe,
+        ['--version'],
+      ).timeout(const Duration(seconds: 15));
+      final out = (res.stdout as String).trim().split('\n').first.trim();
+      return out.isEmpty ? null : out;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<String?> _fetchLatestYtDlpVersion() async {
+    final client = HttpClient()
+      ..connectionTimeout = const Duration(seconds: 15);
+    try {
+      final req = await client.getUrl(
+        Uri.parse('https://api.github.com/repos/yt-dlp/yt-dlp/releases/latest'),
+      );
+      req.headers.set(HttpHeaders.userAgentHeader, 'scrup-updater');
+      req.headers.set(HttpHeaders.acceptHeader, 'application/vnd.github+json');
+      final res = await req.close().timeout(const Duration(seconds: 20));
+      if (res.statusCode != 200) return null;
+      final body = await res.transform(utf8.decoder).join();
+      final json = jsonDecode(body);
+      if (json is Map && json['tag_name'] is String) {
+        return (json['tag_name'] as String).trim();
+      }
+      return null;
+    } catch (_) {
+      return null;
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  /// Compara versiones tipo fecha (`2025.01.15`, `2025.01.15.1200`).
+  /// Devuelve <0 si [a] es anterior a [b].
+  static int _compareDatedVersions(String a, String b) {
+    List<int> parts(String v) => [
+      for (final s in v.split(RegExp(r'[^0-9]+')))
+        if (s.isNotEmpty) int.tryParse(s) ?? 0,
+    ];
+    final pa = parts(a);
+    final pb = parts(b);
+    final n = pa.length > pb.length ? pa.length : pb.length;
+    for (var i = 0; i < n; i++) {
+      final x = i < pa.length ? pa[i] : 0;
+      final y = i < pb.length ? pb[i] : 0;
+      if (x != y) return x.compareTo(y);
+    }
+    return 0;
   }
 
   static String? _searchDir() {
@@ -436,6 +594,16 @@ class Binaries {
     if (_ytdlpPath != null) return _ytdlpPath;
     // On Android, yt-dlp is handled by youtubedl-android (not a local binary).
     if (Platform.isAndroid) return null;
+    // Dir escribible primero: si aquí hay una versión actualizada, gana al
+    // binario empaquetado (read-only) del AppImage/Flatpak.
+    final own = _toolsDir;
+    if (own != null) {
+      final candidate = p.join(own, 'yt-dlp$_exeExt');
+      if (File(candidate).existsSync()) {
+        _ytdlpPath = candidate;
+        return _ytdlpPath;
+      }
+    }
     final env = Platform.environment['SCRUP_YTDLP_PATH'];
     if (env != null && env.isNotEmpty) {
       _ytdlpPath = env;

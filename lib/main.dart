@@ -95,7 +95,14 @@ Future<void> main() async {
     });
   }
 
+  // Prepara el dir escribible de herramientas ANTES de resolver los
+  // sidecars: en AppImage/Flatpak el bundle es read-only y las versiones
+  // actualizadas (yt-dlp) viven en <application support>/tools.
+  await Binaries.init();
   Binaries.logBinaries();
+  // Autoactualización de yt-dlp en segundo plano (throttle diario): no
+  // bloquea el arranque ni rompe nada si no hay red.
+  if (Binaries.isDesktop) unawaited(Binaries.maybeUpdateYtDlp());
 
   if (Binaries.isMobile) {
     // Edge-to-edge estilo forawn_mobile: barras de sistema transparentes y
