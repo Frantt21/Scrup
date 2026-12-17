@@ -68,3 +68,4 @@ assets/www.youtube.com_cookies.txt
 # versionado o `flutter pub get` falla en un checkout limpio.
 line_script.dart
 .github/copilot-instructions.md
+lib/.env
