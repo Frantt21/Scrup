@@ -34,6 +34,7 @@ dependencies:
   shared_preferences: ^2.5.5
   window_manager: ^0.5.2
   url_launcher: ^6.3.2
+  supabase_flutter: ^2.18.5
 
 dev_dependencies:
   flutter_test:
@@ -68,6 +69,7 @@ flutter:
   # assets/app-logo.png por su logo real.
   assets:
     - assets/
+    - lib/.env
   # Shaders de fragmento compilados con impellerc: el fondo líquido del
   # fullscreen va AQUÍ, no en assets/. La sección `shaders:` es lo que
   # dispara la compilación a IPLR/SPIR-V; en assets/ el tool solo copia
