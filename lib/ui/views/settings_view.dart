@@ -13,6 +13,7 @@ import '../../l10n/generated/app_localizations.dart';
 import '../../services/artwork_palette_service.dart';
 import '../../services/artwork_cache_service.dart';
 import '../../services/audio_cache_service.dart';
+import '../../services/auth_service.dart';
 import '../../services/discord/discord_presence_service.dart';
 import '../../services/palette_cache_store.dart';
 import '../../services/search_service.dart';
@@ -21,10 +22,11 @@ import '../../services/settings_store.dart';
 import '../locale_controller.dart';
 import '../widgets/downloads_dialog.dart';
 import '../widgets/player_bar.dart' show kPlayerClearance;
-import '../widgets/screen_header.dart';
 import '../widgets/scrup_toasts.dart';
 
 /// Settings screen: a floating glass container (like the playlist detail) with three sections: language (i18n, persisted between sessions), cache (used size / clear), and about.
+enum _SettingsCategory { general, playback, storage, shortcuts, account, about }
+
 class SettingsView extends StatefulWidget {
   /// Resets the desktop panel widths (sidebar + queue) to their defaults.
   /// Wired from AppShell, which owns the live state.
@@ -41,6 +43,7 @@ class SettingsView extends StatefulWidget {
 }
 
 class _SettingsViewState extends State<SettingsView> {
+  _SettingsCategory _category = _SettingsCategory.general;
   CacheStats? _stats;
   bool _clearing = false;
 
@@ -209,8 +212,8 @@ class _SettingsViewState extends State<SettingsView> {
   Future<void> _setCacheLimit(int? mb) async {
     setState(() => _cacheLimitMb = mb);
     final settings = context.read<SettingsStore>();
-    await settings.saveCacheMaxSize(mb);
     final cache = context.read<AudioCacheService>();
+    await settings.saveCacheMaxSize(mb);
     cache.maxSizeBytes = mb != null
         ? mb * 1024 * 1024
         : AudioCacheService.defaultMaxSize;
@@ -218,8 +221,9 @@ class _SettingsViewState extends State<SettingsView> {
   }
 
   String get _cacheLimitLabel {
-    if (_cacheLimitMb == null)
+    if (_cacheLimitMb == null) {
       return _fmtBytes(AudioCacheService.defaultMaxSize);
+    }
     return _fmtBytes(_cacheLimitMb! * 1024 * 1024);
   }
 
@@ -330,107 +334,355 @@ class _SettingsViewState extends State<SettingsView> {
     return '${value.toStringAsFixed(decimals)} $unit';
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+  List<_SettingsCategory> _visibleCategories(bool mobile) => [
+    _SettingsCategory.general,
+    _SettingsCategory.playback,
+    _SettingsCategory.storage,
+    if (!mobile) _SettingsCategory.shortcuts,
+    _SettingsCategory.account,
+    _SettingsCategory.about,
+  ];
 
-    final bool mobile = Binaries.isMobile;
+  String _categoryLabel(AppLocalizations l10n, _SettingsCategory category) {
+    switch (category) {
+      case _SettingsCategory.general:
+        return l10n.settingsGeneral;
+      case _SettingsCategory.playback:
+        return l10n.settingsPlayback;
+      case _SettingsCategory.storage:
+        return l10n.settingsStorage;
+      case _SettingsCategory.shortcuts:
+        return l10n.settingsShortcuts;
+      case _SettingsCategory.account:
+        return l10n.settingsAccount;
+      case _SettingsCategory.about:
+        return l10n.about;
+    }
+  }
 
-    final Widget body = Material(
-      color: Colors.transparent,
-      child: CustomScrollView(
-        slivers: [
-          // Header FIJO (pinned, transparente) igual al de home: el título
-          // vive en el header pinned y no dentro de la lista.
-          if (mobile)
-            SliverPersistentHeader(
-              pinned: true,
-              floating: false,
-              delegate: ScreenHeaderDelegate(
-                topInset: MediaQuery.paddingOf(context).top,
-                child: Row(
+  IconData _categoryIcon(_SettingsCategory category) {
+    switch (category) {
+      case _SettingsCategory.general:
+        return Icons.tune_rounded;
+      case _SettingsCategory.playback:
+        return Icons.play_circle_outline_rounded;
+      case _SettingsCategory.storage:
+        return Icons.sd_storage_rounded;
+      case _SettingsCategory.shortcuts:
+        return Icons.keyboard_rounded;
+      case _SettingsCategory.account:
+        return Icons.account_circle_outlined;
+      case _SettingsCategory.about:
+        return Icons.info_outline_rounded;
+    }
+  }
+
+  Widget _buildSideNav(
+    ThemeData theme,
+    AppLocalizations l10n,
+    List<_SettingsCategory> categories, {
+    required bool compact,
+  }) {
+    return SizedBox(
+      width: compact ? 84 : 196,
+      child: SingleChildScrollView(
+        padding: EdgeInsets.symmetric(
+          horizontal: compact ? 6 : 10,
+          vertical: compact ? 6 : 16,
+        ),
+        child: Column(
+          children: [
+            for (final category in categories)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 4),
+                child: _SettingsNavItem(
+                  icon: _categoryIcon(category),
+                  label: _categoryLabel(l10n, category),
+                  selected: _category == category,
+                  compact: compact,
+                  onTap: () => setState(() => _category = category),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCategoryScroll(
+    ThemeData theme,
+    bool mobile, {
+    double? bottomPadding,
+  }) {
+    final l10n = AppLocalizations.of(context);
+    return SingleChildScrollView(
+      padding: EdgeInsets.fromLTRB(
+        mobile ? 16 : 24,
+        mobile ? 8 : 20,
+        mobile ? 16 : 24,
+        bottomPadding ?? 24,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (!mobile)
+            Text(
+              l10n.settings,
+              style: theme.textTheme.headlineSmall?.copyWith(
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          if (!mobile) const SizedBox(height: 20),
+          ..._buildCategoryContent(theme, l10n, mobile),
+        ],
+      ),
+    );
+  }
+
+  List<Widget> _buildCategoryContent(
+    ThemeData theme,
+    AppLocalizations l10n,
+    bool mobile,
+  ) {
+    switch (_category) {
+      case _SettingsCategory.general:
+        return [
+          _buildLanguageSection(theme),
+          if (!mobile) ...[
+            const SizedBox(height: 16),
+            _buildDiscordSection(theme),
+            const SizedBox(height: 16),
+            _buildInterfaceSection(theme),
+          ],
+        ];
+      case _SettingsCategory.playback:
+        return [_buildPlayerSection(theme)];
+      case _SettingsCategory.storage:
+        return [_buildCacheSection(theme)];
+      case _SettingsCategory.shortcuts:
+        return [_buildShortcutsSection(theme)];
+      case _SettingsCategory.account:
+        return [_buildAccountSection(theme)];
+      case _SettingsCategory.about:
+        return [_buildAboutSection(theme)];
+    }
+  }
+
+  Future<void> _openMobileDrawer(List<_SettingsCategory> categories) async {
+    final width = (MediaQuery.sizeOf(context).width * 0.78).clamp(260.0, 320.0);
+    final selected = await showGeneralDialog<_SettingsCategory>(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: MaterialLocalizations.of(context).drawerLabel,
+      barrierColor: Colors.black.withValues(alpha: 0.55),
+      transitionDuration: const Duration(milliseconds: 240),
+      pageBuilder: (dialogContext, _, _) {
+        final dTheme = Theme.of(dialogContext);
+        final dL10n = AppLocalizations.of(dialogContext);
+        final dCs = dTheme.colorScheme;
+        return Align(
+          alignment: Alignment.centerLeft,
+          child: SizedBox(
+            width: width,
+            height: MediaQuery.sizeOf(dialogContext).height,
+            child: Material(
+              color: dCs.surfaceContainer,
+              clipBehavior: Clip.antiAlias,
+              shape: const RoundedRectangleBorder(
+                borderRadius: BorderRadius.horizontal(
+                  right: Radius.circular(22),
+                ),
+              ),
+              child: SafeArea(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 16, 8, 12),
+                      child: Row(
+                        children: [
+                          Icon(Icons.settings_rounded, color: dCs.primary),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              dL10n.settings,
+                              style: dTheme.textTheme.titleLarge?.copyWith(
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ),
+                          IconButton(
+                            icon: const Icon(Icons.close_rounded),
+                            tooltip: MaterialLocalizations.of(
+                              dialogContext,
+                            ).closeButtonTooltip,
+                            onPressed: () => Navigator.of(dialogContext).pop(),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Divider(
+                      height: 1,
+                      color: dCs.outlineVariant.withValues(alpha: 0.18),
+                    ),
                     Expanded(
-                      child: Text(
-                        AppLocalizations.of(context).settings,
-                        style: theme.textTheme.headlineSmall?.copyWith(
-                          fontWeight: FontWeight.w700,
-                        ),
+                      child: ListView(
+                        padding: const EdgeInsets.fromLTRB(12, 12, 12, 24),
+                        children: [
+                          for (final category in categories)
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 4),
+                              child: _SettingsNavItem(
+                                icon: _categoryIcon(category),
+                                label: _categoryLabel(dL10n, category),
+                                selected: _category == category,
+                                compact: false,
+                                onTap: () =>
+                                    Navigator.of(dialogContext).pop(category),
+                              ),
+                            ),
+                        ],
                       ),
                     ),
                   ],
                 ),
               ),
             ),
-          SliverPadding(
-            padding: EdgeInsets.fromLTRB(
-              mobile ? 16 : 20,
-              mobile ? 8 : 20,
-              mobile ? 16 : 20,
-              12,
-            ),
-            sliver: SliverList.list(
+          ),
+        );
+      },
+      transitionBuilder: (context, animation, secondaryAnimation, child) {
+        final curved = CurvedAnimation(
+          parent: animation,
+          curve: Curves.easeOutCubic,
+          reverseCurve: Curves.easeInCubic,
+        );
+        return SlideTransition(
+          position: Tween<Offset>(
+            begin: const Offset(-1, 0),
+            end: Offset.zero,
+          ).animate(curved),
+          child: child,
+        );
+      },
+    );
+    if (!mounted || selected == null || selected == _category) return;
+    setState(() => _category = selected);
+  }
+
+  Widget _buildMobileSettings(
+    ThemeData theme,
+    AppLocalizations l10n,
+    List<_SettingsCategory> categories,
+  ) {
+    final cs = theme.colorScheme;
+    final topInset = MediaQuery.paddingOf(context).top;
+    final bottomInset = MediaQuery.paddingOf(context).bottom.clamp(0.0, 48.0);
+    return Material(
+      color: Colors.transparent,
+      child: Column(
+        children: [
+          Padding(
+            padding: EdgeInsets.fromLTRB(8, topInset + 10, 16, 8),
+            child: Row(
               children: [
-                if (!mobile)
-                  Text(
-                    AppLocalizations.of(context).settings,
-                    style: theme.textTheme.headlineSmall?.copyWith(
-                      fontWeight: FontWeight.w800,
-                    ),
+                IconButton(
+                  onPressed: () => unawaited(_openMobileDrawer(categories)),
+                  icon: const Icon(Icons.menu_rounded),
+                  iconSize: 26,
+                  tooltip: MaterialLocalizations.of(context).showMenuTooltip,
+                  visualDensity: VisualDensity.compact,
+                ),
+                const SizedBox(width: 4),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        l10n.settings,
+                        style: theme.textTheme.headlineSmall?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      Text(
+                        _categoryLabel(l10n, _category),
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: cs.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
                   ),
-                const SizedBox(height: 20),
-                _buildLanguageSection(theme),
-                SizedBox(height: mobile ? 20 : 16),
-                _buildDiscordSection(theme),
-                SizedBox(height: mobile ? 20 : 16),
-                _buildPlayerSection(theme),
-                SizedBox(height: mobile ? 20 : 16),
-                if (!mobile) _buildInterfaceSection(theme),
-                if (!mobile) const SizedBox(height: 16),
-                _buildCacheSection(theme),
-                SizedBox(height: mobile ? 20 : 16),
-                // Los atajos de teclado no existen en Android: se ocultan.
-                if (!mobile) _buildShortcutsSection(theme),
-                if (!mobile) const SizedBox(height: 16),
-                _buildAboutSection(theme),
+                ),
               ],
+            ),
+          ),
+          Expanded(
+            child: _buildCategoryScroll(
+              theme,
+              true,
+              bottomPadding: 24 + 70 + bottomInset,
             ),
           ),
         ],
       ),
     );
+  }
 
-    if (mobile) return body;
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final l10n = AppLocalizations.of(context);
+    final bool mobile = Binaries.isMobile;
+    final categories = _visibleCategories(mobile);
+    if (!categories.contains(_category)) {
+      _category = categories.first;
+    }
 
-    return Container(
-      // Margen flotante + sombra exterior (fuera del clip). Top 12 =
-      // alineado con el sidebar; bottom = kPlayerClearance para que el
-      // contenedor termine POR ENCIMA del player con el MISMO hueco (12)
-      // que lo separa del sidebar y del borde derecho (espaciado uniforme).
-      margin: const EdgeInsets.fromLTRB(12, 12, 12, kPlayerClearance),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(18),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.45),
-            blurRadius: 28,
-            offset: const Offset(0, 12),
-          ),
+    if (mobile) return _buildMobileSettings(theme, l10n, categories);
+
+    final Widget body = Material(
+      color: Colors.transparent,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _buildSideNav(theme, l10n, categories, compact: false),
+          Expanded(child: _buildCategoryScroll(theme, mobile)),
         ],
       ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(18),
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(18),
-            // Plano: la MISMA receta del sidebar (un único tono oscuro),
-            // sin tinte del acento — el degradado con acento queda solo para
-            // el player.
-            color: theme.colorScheme.surfaceContainerHighest.withValues(
-              alpha: 0.72,
+    );
+
+    return SizedBox.expand(
+      child: Container(
+        // Margen flotante + sombra exterior (fuera del clip). Top 12 =
+        // alineado con el sidebar; bottom = kPlayerClearance para que el
+        // contenedor termine POR ENCIMA del player con el MISMO hueco (12)
+        // que lo separa del sidebar y del borde derecho (espaciado uniforme).
+        margin: const EdgeInsets.fromLTRB(12, 12, 12, kPlayerClearance),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(18),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.45),
+              blurRadius: 28,
+              offset: const Offset(0, 12),
             ),
+          ],
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(18),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(18),
+              // Plano: la MISMA receta del sidebar (un único tono oscuro),
+              // sin tinte del acento — el degradado con acento queda solo para
+              // el player.
+              color: theme.colorScheme.surfaceContainerHighest.withValues(
+                alpha: 0.72,
+              ),
+            ),
+            child: body,
           ),
-          child: body,
         ),
       ),
     );
@@ -1270,6 +1522,36 @@ class _SettingsViewState extends State<SettingsView> {
     );
   }
 
+  Widget _buildAccountSection(ThemeData theme) {
+    final l10n = AppLocalizations.of(context);
+    final auth = context.watch<AuthService>();
+    final muted = theme.colorScheme.onSurfaceVariant;
+    return _SectionCard(
+      icon: Icons.account_circle_rounded,
+      title: l10n.settingsAccount,
+      child: auth.isSignedIn
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  l10n.signOutHint,
+                  style: theme.textTheme.bodySmall?.copyWith(color: muted),
+                ),
+                const SizedBox(height: 14),
+                OutlinedButton.icon(
+                  onPressed: auth.signOut,
+                  icon: const Icon(Icons.logout_rounded, size: 18),
+                  label: Text(l10n.signOut),
+                ),
+              ],
+            )
+          : Text(
+              l10n.accountNotSignedIn,
+              style: theme.textTheme.bodySmall?.copyWith(color: muted),
+            ),
+    );
+  }
+
   Widget _buildAboutSection(ThemeData theme) {
     final l10n = AppLocalizations.of(context);
     final muted = theme.colorScheme.onSurfaceVariant;
@@ -1315,6 +1597,82 @@ class _LocaleOption {
   final String label;
 
   const _LocaleOption(this.locale, this.label);
+}
+
+class _SettingsNavItem extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final bool selected;
+  final bool compact;
+  final VoidCallback onTap;
+
+  const _SettingsNavItem({
+    required this.icon,
+    required this.label,
+    required this.selected,
+    required this.compact,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    final color = selected ? cs.primary : cs.onSurfaceVariant;
+    final content = compact
+        ? Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 20, color: color),
+              const SizedBox(height: 3),
+              Text(
+                label,
+                textAlign: TextAlign.center,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: color,
+                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                  fontSize: 10,
+                  height: 1.1,
+                ),
+              ),
+            ],
+          )
+        : Row(
+            children: [
+              Icon(icon, size: 20, color: color),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: selected ? cs.primary : cs.onSurface,
+                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                  ),
+                ),
+              ),
+            ],
+          );
+
+    return Material(
+      color: selected ? cs.primary.withValues(alpha: 0.16) : Colors.transparent,
+      borderRadius: BorderRadius.circular(12),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        mouseCursor: SystemMouseCursors.click,
+        child: Padding(
+          padding: compact
+              ? const EdgeInsets.symmetric(horizontal: 4, vertical: 8)
+              : const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          child: content,
+        ),
+      ),
+    );
+  }
 }
 
 /// Tarjeta/sección de ajustes. Mismo layout en desktop y móvil: el título

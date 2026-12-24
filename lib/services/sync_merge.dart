@@ -3,24 +3,6 @@ import 'dart:convert';
 /// Clave de sincronización de la playlist Favoritos (única por usuario).
 const String favoritesSyncKey = 'favorites';
 
-/// Claves de preferencias que se sincronizan entre dispositivos. Los valores
-/// son los defaults de la app; `null` significa "sin preferencia guardada".
-const Map<String, dynamic> syncedPreferenceDefaults = {
-  'locale': null,
-  'shuffle_enabled': null,
-  'repeat_mode': null,
-  'radio_enabled': null,
-  'crossfade_seconds': 0.0,
-  'skip_silence': true,
-  'lyrics_sweep': false,
-  'player_animation': true,
-  'volume': null,
-  'cache_max_size_mb': null,
-  'sidebar_grid_mode': null,
-  'flat_playlist_header': null,
-  'queue_open': null,
-};
-
 String? _optionalText(String? value) =>
     value == null || value.isEmpty ? null : value;
 
@@ -153,7 +135,6 @@ class SyncPlaylist {
           : int.tryParse(rawId?.toString() ?? ''),
       name: (json['name'] ?? '').toString(),
       description: json['description']?.toString(),
-      coverUrl: json['cover_url']?.toString(),
       createdAt: createdAt,
       isFavorites:
           json['is_favorites'] == true ||
@@ -186,7 +167,6 @@ class SyncPlaylist {
   Map<String, dynamic> toSnapshotJson() => {
     'name': name,
     'description': description,
-    'cover_url': coverUrl,
     'is_favorites': isFavorites,
     'created_at': createdAt.toUtc().toIso8601String(),
     'tracks': [for (final track in tracks) track.toSnapshotJson()],
@@ -195,7 +175,6 @@ class SyncPlaylist {
   Map<String, dynamic> toPushJson() => {
     'name': name,
     'description': description,
-    'cover_url': coverUrl,
     'is_favorites': isFavorites,
     'created_at': createdAt.toUtc().toIso8601String(),
     'tracks': [
@@ -257,7 +236,6 @@ bool _trackListEquals(List<SyncTrack> a, List<SyncTrack> b) {
 bool _playlistContentEquals(SyncPlaylist a, SyncPlaylist b) =>
     a.name == b.name &&
     a.description == b.description &&
-    a.coverUrl == b.coverUrl &&
     a.isFavorites == b.isFavorites &&
     _utcSeconds(a.createdAt) == _utcSeconds(b.createdAt) &&
     _trackListEquals(a.tracks, b.tracks);
@@ -359,12 +337,7 @@ SyncPlaylist _mergeMatched(
       base?.description,
       isBlank: (value) => value == null,
     ),
-    coverUrl: _pickField(
-      local.coverUrl,
-      remote.coverUrl,
-      base?.coverUrl,
-      isBlank: (value) => value == null,
-    ),
+    coverUrl: null,
     createdAt: isFavorites ? remote.createdAt : local.createdAt,
     isFavorites: isFavorites,
     tracks: tracks,
@@ -453,45 +426,6 @@ PlaylistMergeResult mergePlaylists({
     deleteLocalIds: deleteLocalIds,
     snapshot: snapshot,
   );
-}
-
-/// Merge a tres bandas de preferencias. Solo considera claves conocidas.
-Map<String, dynamic> mergePreferences({
-  required Map<String, dynamic> local,
-  required Map<String, dynamic> remote,
-  Map<String, dynamic>? base,
-}) {
-  final merged = <String, dynamic>{};
-  for (final entry in syncedPreferenceDefaults.entries) {
-    final key = entry.key;
-    final defaultValue = entry.value;
-    final localValue = local.containsKey(key) ? local[key] : defaultValue;
-    final remoteValue = remote.containsKey(key) ? remote[key] : defaultValue;
-    final hasBase = base != null && base.containsKey(key);
-    if (hasBase) {
-      final baseValue = base[key];
-      final localChanged = !syncValueEquals(localValue, baseValue);
-      final remoteChanged = !syncValueEquals(remoteValue, baseValue);
-      if (localChanged) {
-        merged[key] = localValue;
-      } else if (remoteChanged) {
-        merged[key] = remoteValue;
-      } else {
-        merged[key] = localValue;
-      }
-      continue;
-    }
-    final localIsDefault = syncValueEquals(localValue, defaultValue);
-    final remoteIsDefault = syncValueEquals(remoteValue, defaultValue);
-    if (localIsDefault && !remoteIsDefault) {
-      merged[key] = remoteValue;
-    } else if (!localIsDefault) {
-      merged[key] = localValue;
-    } else {
-      merged[key] = localValue;
-    }
-  }
-  return merged;
 }
 
 /// Une las pistas de la biblioteca local y remota. La biblioteca no borra
@@ -651,12 +585,6 @@ List<SyncPalette> decodeSyncPalettes(dynamic raw) {
   return result;
 }
 
-/// Serializa el snapshot de preferencias (solo claves sincronizadas).
-Map<String, dynamic> preferenceSnapshot(Map<String, dynamic> merged) => {
-  for (final key in syncedPreferenceDefaults.keys)
-    key: merged.containsKey(key) ? merged[key] : syncedPreferenceDefaults[key],
-};
-
 /// Lee un snapshot de playlists guardado en SharedPreferences/json.
 Map<String, SyncPlaylist> decodePlaylistSnapshot(dynamic raw) {
   final result = <String, SyncPlaylist>{};
@@ -726,7 +654,6 @@ class SyncListenSession {
       thumbnailUrl: json['thumbnail_url']?.toString(),
       playlistKey: json['playlist_key']?.toString(),
       playlistName: json['playlist_name']?.toString(),
-      playlistCoverUrl: json['playlist_cover_url']?.toString(),
       seconds: seconds,
       listenedAt:
           DateTime.tryParse(listenedRaw ?? '')?.toUtc() ??
@@ -776,7 +703,6 @@ class SyncListenSession {
     'thumbnail_url': thumbnailUrl,
     'playlist_key': playlistKey,
     'playlist_name': playlistName,
-    'playlist_cover_url': playlistCoverUrl,
     'seconds': seconds,
     'listened_at': listenedAt.toUtc().toIso8601String(),
   };
@@ -796,7 +722,7 @@ SyncListenSession _mergeListenSession(
     thumbnailUrl: local.thumbnailUrl ?? remote.thumbnailUrl,
     playlistKey: local.playlistKey ?? remote.playlistKey,
     playlistName: local.playlistName ?? remote.playlistName,
-    playlistCoverUrl: local.playlistCoverUrl ?? remote.playlistCoverUrl,
+    playlistCoverUrl: null,
     seconds: local.seconds,
     listenedAt: local.listenedAt,
   );

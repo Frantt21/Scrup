@@ -320,5 +320,13 @@
   "updateOpenRelease": "リリースページを開く",
   "updateDownloadAndInstall": "ダウンロードしてインストール",
   "updateInstalling": "アップデートをインストール中…",
-  "updateUpToDate": "最新バージョンです"
+  "updateUpToDate": "最新バージョンです",
+  "syncNow": "今すぐ同期",
+  "settingsGeneral": "一般",
+  "settingsPlayback": "再生",
+  "settingsStorage": "ストレージ",
+  "settingsShortcuts": "ショートカット",
+  "settingsAccount": "アカウント",
+  "signOutHint": "このデバイスからログアウトします。",
+  "accountNotSignedIn": "ログインしているアカウントはありません。"
 }

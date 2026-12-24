@@ -1125,4 +1125,28 @@ class AppLocalizationsKo extends AppLocalizations {
   String profileLastSync(String time) {
     return 'Sincronizado: $time';
   }
+
+  @override
+  String get syncNow => '지금 동기화';
+
+  @override
+  String get settingsGeneral => '일반';
+
+  @override
+  String get settingsPlayback => '재생';
+
+  @override
+  String get settingsStorage => '저장소';
+
+  @override
+  String get settingsShortcuts => '단축키';
+
+  @override
+  String get settingsAccount => '계정';
+
+  @override
+  String get signOutHint => '이 기기에서 로그아웃합니다.';
+
+  @override
+  String get accountNotSignedIn => '로그인된 계정이 없습니다.';
 }

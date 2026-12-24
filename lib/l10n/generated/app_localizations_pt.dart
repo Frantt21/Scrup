@@ -1142,6 +1142,30 @@ class AppLocalizationsPt extends AppLocalizations {
   String profileLastSync(String time) {
     return 'Sincronizado: $time';
   }
+
+  @override
+  String get syncNow => 'Sincronizar agora';
+
+  @override
+  String get settingsGeneral => 'Geral';
+
+  @override
+  String get settingsPlayback => 'Reprodução';
+
+  @override
+  String get settingsStorage => 'Armazenamento';
+
+  @override
+  String get settingsShortcuts => 'Atalhos';
+
+  @override
+  String get settingsAccount => 'Conta';
+
+  @override
+  String get signOutHint => 'Termine a sessão neste dispositivo.';
+
+  @override
+  String get accountNotSignedIn => 'Nenhuma sessão iniciada.';
 }
 
 /// The translations for Portuguese, as used in Brazil (`pt_BR`).
@@ -2056,4 +2080,28 @@ class AppLocalizationsPtBr extends AppLocalizationsPt {
 
   @override
   String get updateUpToDate => 'Você já tem a versão mais recente';
+
+  @override
+  String get syncNow => 'Sincronizar agora';
+
+  @override
+  String get settingsGeneral => 'Geral';
+
+  @override
+  String get settingsPlayback => 'Reprodução';
+
+  @override
+  String get settingsStorage => 'Armazenamento';
+
+  @override
+  String get settingsShortcuts => 'Atalhos';
+
+  @override
+  String get settingsAccount => 'Conta';
+
+  @override
+  String get signOutHint => 'Encerre sua sessão neste dispositivo.';
+
+  @override
+  String get accountNotSignedIn => 'Nenhuma conta conectada.';
 }

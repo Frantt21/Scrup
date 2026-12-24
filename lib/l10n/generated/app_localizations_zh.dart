@@ -1123,4 +1123,28 @@ class AppLocalizationsZh extends AppLocalizations {
   String profileLastSync(String time) {
     return 'Sincronizado: $time';
   }
+
+  @override
+  String get syncNow => '立即同步';
+
+  @override
+  String get settingsGeneral => '通用';
+
+  @override
+  String get settingsPlayback => '播放';
+
+  @override
+  String get settingsStorage => '存储';
+
+  @override
+  String get settingsShortcuts => '快捷键';
+
+  @override
+  String get settingsAccount => '账户';
+
+  @override
+  String get signOutHint => '在此设备上退出登录。';
+
+  @override
+  String get accountNotSignedIn => '当前未登录任何账户。';
 }

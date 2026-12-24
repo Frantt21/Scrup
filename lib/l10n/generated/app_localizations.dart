@@ -2202,6 +2202,54 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'Sincronizado: {time}'**
   String profileLastSync(String time);
+
+  /// No description provided for @syncNow.
+  ///
+  /// In es, this message translates to:
+  /// **'Sincronizar ahora'**
+  String get syncNow;
+
+  /// No description provided for @settingsGeneral.
+  ///
+  /// In es, this message translates to:
+  /// **'General'**
+  String get settingsGeneral;
+
+  /// No description provided for @settingsPlayback.
+  ///
+  /// In es, this message translates to:
+  /// **'Reproducción'**
+  String get settingsPlayback;
+
+  /// No description provided for @settingsStorage.
+  ///
+  /// In es, this message translates to:
+  /// **'Almacenamiento'**
+  String get settingsStorage;
+
+  /// No description provided for @settingsShortcuts.
+  ///
+  /// In es, this message translates to:
+  /// **'Atajos'**
+  String get settingsShortcuts;
+
+  /// No description provided for @settingsAccount.
+  ///
+  /// In es, this message translates to:
+  /// **'Cuenta'**
+  String get settingsAccount;
+
+  /// No description provided for @signOutHint.
+  ///
+  /// In es, this message translates to:
+  /// **'Cierra tu sesión en este dispositivo.'**
+  String get signOutHint;
+
+  /// No description provided for @accountNotSignedIn.
+  ///
+  /// In es, this message translates to:
+  /// **'No hay ninguna sesión iniciada.'**
+  String get accountNotSignedIn;
 }
 
 class _AppLocalizationsDelegate

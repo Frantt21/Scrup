@@ -199,7 +199,9 @@ Future<void> _restoreSession(
   try {
     final volume = await settings.loadVolume();
     if (volume != null) {
-      await player.setVolume(volume.clamp(0.0, 1.0));
+      final restored = Platform.isAndroid && volume <= 0 ? 1.0 : volume;
+      await player.setVolume(restored.clamp(0.0, 1.0));
+      if (restored != volume) await settings.saveVolume(restored);
     }
   final resume = await settings.loadResumePosition();
   int positionFor(String trackId) =>

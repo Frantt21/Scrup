@@ -1139,4 +1139,28 @@ class AppLocalizationsEn extends AppLocalizations {
   String profileLastSync(String time) {
     return 'Synced: $time';
   }
+
+  @override
+  String get syncNow => 'Sync now';
+
+  @override
+  String get settingsGeneral => 'General';
+
+  @override
+  String get settingsPlayback => 'Playback';
+
+  @override
+  String get settingsStorage => 'Storage';
+
+  @override
+  String get settingsShortcuts => 'Shortcuts';
+
+  @override
+  String get settingsAccount => 'Account';
+
+  @override
+  String get signOutHint => 'Sign out on this device.';
+
+  @override
+  String get accountNotSignedIn => 'No account is signed in.';
 }

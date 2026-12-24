@@ -320,5 +320,13 @@
   "updateOpenRelease": "打开发布页面",
   "updateDownloadAndInstall": "下载并安装",
   "updateInstalling": "正在安装更新…",
-  "updateUpToDate": "已是最新版本"
+  "updateUpToDate": "已是最新版本",
+  "syncNow": "立即同步",
+  "settingsGeneral": "通用",
+  "settingsPlayback": "播放",
+  "settingsStorage": "存储",
+  "settingsShortcuts": "快捷键",
+  "settingsAccount": "账户",
+  "signOutHint": "在此设备上退出登录。",
+  "accountNotSignedIn": "当前未登录任何账户。"
 }

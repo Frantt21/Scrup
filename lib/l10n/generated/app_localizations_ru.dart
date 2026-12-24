@@ -1149,4 +1149,28 @@ class AppLocalizationsRu extends AppLocalizations {
   String profileLastSync(String time) {
     return 'Sincronizado: $time';
   }
+
+  @override
+  String get syncNow => 'Синхронизировать сейчас';
+
+  @override
+  String get settingsGeneral => 'Общие';
+
+  @override
+  String get settingsPlayback => 'Воспроизведение';
+
+  @override
+  String get settingsStorage => 'Хранилище';
+
+  @override
+  String get settingsShortcuts => 'Горячие клавиши';
+
+  @override
+  String get settingsAccount => 'Аккаунт';
+
+  @override
+  String get signOutHint => 'Выйдите из аккаунта на этом устройстве.';
+
+  @override
+  String get accountNotSignedIn => 'Нет активного аккаунта.';
 }

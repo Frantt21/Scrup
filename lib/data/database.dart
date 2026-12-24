@@ -1366,7 +1366,6 @@ LIMIT ?
           localId: p.id,
           name: p.name,
           description: p.description,
-          coverUrl: p.coverUrl,
           createdAt: p.createdAt.toUtc(),
           isFavorites: p.isFavorites,
           tracks: () {
@@ -1443,7 +1442,6 @@ LIMIT ?
             )
           : session.playlistKey;
       final name = playlist?.name ?? session.playlistName;
-      final cover = playlist?.coverUrl ?? session.playlistCoverUrl;
       result.add(
         SyncListenSession(
           id: syncId,
@@ -1457,7 +1455,6 @@ LIMIT ?
           listenedAt: session.listenedAt.toUtc(),
           playlistKey: key,
           playlistName: name,
-          playlistCoverUrl: cover,
         ),
       );
     }
@@ -1508,11 +1505,6 @@ LIMIT ?
                 playlistName: needSnapshots
                     ? Value(session.playlistName ?? existing.playlistName)
                     : const Value.absent(),
-                playlistCoverUrl: needSnapshots
-                    ? Value(
-                        session.playlistCoverUrl ?? existing.playlistCoverUrl,
-                      )
-                    : const Value.absent(),
               ),
             );
           }
@@ -1537,7 +1529,6 @@ LIMIT ?
             syncId: Value(session.id),
             playlistKey: Value(session.playlistKey),
             playlistName: Value(session.playlistName),
-            playlistCoverUrl: Value(session.playlistCoverUrl),
           ),
         );
       }
@@ -1559,6 +1550,11 @@ LIMIT ?
 
       final existingRows = await select(playlists).get();
       final existingById = {for (final p in existingRows) p.id: p};
+      final existingBySyncKey = {
+        for (final p in existingRows)
+          playlistSyncKey(isFavorites: p.isFavorites, createdAt: p.createdAt):
+              p,
+      };
       int? favoritesId;
       for (final p in existingRows) {
         if (p.isFavorites) {
@@ -1575,6 +1571,7 @@ LIMIT ?
         if (synced.isFavorites && targetId == null) {
           targetId = favoritesId;
         }
+        targetId ??= existingBySyncKey[synced.syncKey]?.id;
 
         if (targetId != null) {
           final id = targetId;
@@ -1582,7 +1579,6 @@ LIMIT ?
             PlaylistsCompanion(
               name: Value(synced.name),
               description: Value(synced.description),
-              coverUrl: Value(synced.coverUrl),
               isFavorites: Value(synced.isFavorites),
             ),
           );
@@ -1591,7 +1587,6 @@ LIMIT ?
             PlaylistsCompanion.insert(
               name: synced.name,
               description: Value(synced.description),
-              coverUrl: Value(synced.coverUrl),
               isFavorites: Value(synced.isFavorites),
               createdAt: Value(synced.createdAt),
             ),

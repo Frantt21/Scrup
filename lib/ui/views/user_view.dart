@@ -260,24 +260,6 @@ class _UserViewState extends State<UserView> {
     setState(() => _errorText = _messageForStatus(result, l10n));
   }
 
-  Future<void> _signOut() async {
-    setState(() {
-      _busy = true;
-      _errorText = null;
-      _infoText = null;
-    });
-    await context.read<AuthService>().signOut();
-    if (!mounted) return;
-    setState(() {
-      _busy = false;
-      _resending = false;
-      _showResend = false;
-      _mode = _AuthMode.login;
-      _identifierCtrl.clear();
-      _loginPasswordCtrl.clear();
-    });
-  }
-
   Widget _mobileHeader(ThemeData theme, AppLocalizations l10n) {
     return SliverPersistentHeader(
       pinned: true,
@@ -440,7 +422,12 @@ class _UserViewState extends State<UserView> {
     final slivers = <Widget>[
       if (mobile) _mobileHeader(theme, l10n),
       SliverPadding(
-        padding: EdgeInsets.fromLTRB(mobile ? 16 : 20, mobile ? 8 : 20, mobile ? 16 : 20, 0),
+        padding: EdgeInsets.fromLTRB(
+          mobile ? 16 : 20,
+          mobile ? 8 : 20,
+          mobile ? 16 : 20,
+          0,
+        ),
         sliver: SliverList.list(
           children: [
             if (!mobile) _desktopTitle(theme, l10n),
@@ -448,10 +435,12 @@ class _UserViewState extends State<UserView> {
             _ProfileHeader(
               nickname: nickname,
               username: username,
+              avatarUrl: auth.avatarUrl,
               syncing: sync.syncing,
               lastSyncFailed: sync.lastSyncFailed,
               lastSyncedAt: sync.lastSyncedAt,
-              onSignOut: _busy ? null : _signOut,
+              canManualSync: sync.canManualSync,
+              onSyncNow: () => sync.syncNow(manual: true),
               loadingProfile: auth.loadingProfile && auth.profile == null,
             ),
             const SizedBox(height: 24),
@@ -505,7 +494,12 @@ class _UserViewState extends State<UserView> {
         )
       else
         SliverPadding(
-          padding: EdgeInsets.fromLTRB(mobile ? 16 : 20, 0, mobile ? 16 : 20, 12),
+          padding: EdgeInsets.fromLTRB(
+            mobile ? 16 : 20,
+            0,
+            mobile ? 16 : 20,
+            12,
+          ),
           sliver: SliverGrid(
             gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
               maxCrossAxisExtent: 210,
@@ -513,19 +507,16 @@ class _UserViewState extends State<UserView> {
               crossAxisSpacing: 12,
               mainAxisExtent: 230,
             ),
-            delegate: SliverChildBuilderDelegate(
-              (context, i) {
-                final playlist = _playlists[i];
-                return _ProfilePlaylistCard(
-                  playlist: playlist,
-                  count: _counts[playlist.id] ?? 0,
-                  onTap: widget.onOpenPlaylist == null
-                      ? null
-                      : () => widget.onOpenPlaylist!(playlist),
-                );
-              },
-              childCount: _playlists.length,
-            ),
+            delegate: SliverChildBuilderDelegate((context, i) {
+              final playlist = _playlists[i];
+              return _ProfilePlaylistCard(
+                playlist: playlist,
+                count: _counts[playlist.id] ?? 0,
+                onTap: widget.onOpenPlaylist == null
+                    ? null
+                    : () => widget.onOpenPlaylist!(playlist),
+              );
+            }, childCount: _playlists.length),
           ),
         ),
       if (!mobile)
@@ -607,8 +598,7 @@ class _UserViewState extends State<UserView> {
                             const SizedBox(height: 18),
                             if (auth.deepLinkErrorCode != null) ...[
                               _BannerMessage(
-                                text:
-                                    auth.deepLinkErrorCode == 'otp_expired'
+                                text: auth.deepLinkErrorCode == 'otp_expired'
                                     ? l10n.emailLinkExpired
                                     : l10n.emailLinkInvalid,
                                 color: cs.error,
@@ -632,7 +622,9 @@ class _UserViewState extends State<UserView> {
                               ),
                               const SizedBox(height: 12),
                             ],
-                            if (isLogin) ..._loginFields(theme, l10n) else
+                            if (isLogin)
+                              ..._loginFields(theme, l10n)
+                            else
                               ..._registerFields(theme, l10n),
                             const SizedBox(height: 18),
                             SizedBox(
@@ -640,7 +632,9 @@ class _UserViewState extends State<UserView> {
                               child: FilledButton(
                                 onPressed: (_busy || _resending)
                                     ? null
-                                    : (isLogin ? _submitLogin : _submitRegister),
+                                    : (isLogin
+                                          ? _submitLogin
+                                          : _submitRegister),
                                 child: _busy
                                     ? Row(
                                         mainAxisAlignment:
@@ -768,10 +762,7 @@ class _UserViewState extends State<UserView> {
         keyboardType: TextInputType.emailAddress,
         textInputAction: TextInputAction.next,
         autofillHints: const [AutofillHints.email],
-        decoration: _inputDecoration(
-          l10n.email,
-          Icons.mail_outline_rounded,
-        ),
+        decoration: _inputDecoration(l10n.email, Icons.mail_outline_rounded),
       ),
       const SizedBox(height: 12),
       TextField(
@@ -837,8 +828,7 @@ class _UserViewState extends State<UserView> {
                   : Icons.visibility_off_rounded,
               size: 20,
             ),
-            onPressed: () =>
-                setState(() => _obscureConfirm = !_obscureConfirm),
+            onPressed: () => setState(() => _obscureConfirm = !_obscureConfirm),
           ),
         ),
       ),
@@ -853,9 +843,7 @@ class _UserViewState extends State<UserView> {
     final cs = Theme.of(context).colorScheme;
     final border = OutlineInputBorder(
       borderRadius: BorderRadius.circular(14),
-      borderSide: BorderSide(
-        color: cs.outlineVariant.withValues(alpha: 0.28),
-      ),
+      borderSide: BorderSide(color: cs.outlineVariant.withValues(alpha: 0.28)),
     );
     return InputDecoration(
       labelText: label,
@@ -915,19 +903,23 @@ class _BannerMessage extends StatelessWidget {
 class _ProfileHeader extends StatelessWidget {
   final String nickname;
   final String username;
+  final String? avatarUrl;
   final bool syncing;
   final bool lastSyncFailed;
   final DateTime? lastSyncedAt;
-  final VoidCallback? onSignOut;
+  final bool canManualSync;
+  final VoidCallback onSyncNow;
   final bool loadingProfile;
 
   const _ProfileHeader({
     required this.nickname,
     required this.username,
+    required this.avatarUrl,
     required this.syncing,
     required this.lastSyncFailed,
     required this.lastSyncedAt,
-    required this.onSignOut,
+    required this.canManualSync,
+    required this.onSyncNow,
     required this.loadingProfile,
   });
 
@@ -943,22 +935,26 @@ class _ProfileHeader extends StatelessWidget {
     final theme = Theme.of(context);
     final l10n = AppLocalizations.of(context);
     final cs = theme.colorScheme;
+    final onAccent = cs.onPrimary;
+    final avatarSource = avatarUrl;
 
     Widget syncStatus;
     if (syncing) {
       syncStatus = Row(
+        mainAxisSize: MainAxisSize.min,
+        mainAxisAlignment: MainAxisAlignment.start,
         children: [
-          const SizedBox(
+          SizedBox(
             width: 13,
             height: 13,
-            child: CircularProgressIndicator(strokeWidth: 2),
+            child: CircularProgressIndicator(strokeWidth: 2, color: onAccent),
           ),
           const SizedBox(width: 7),
           Flexible(
             child: Text(
               l10n.profileSyncing,
               style: theme.textTheme.bodySmall?.copyWith(
-                color: cs.onSurfaceVariant,
+                color: onAccent.withValues(alpha: 0.85),
               ),
             ),
           ),
@@ -966,14 +962,16 @@ class _ProfileHeader extends StatelessWidget {
       );
     } else if (lastSyncFailed) {
       syncStatus = Row(
+        mainAxisSize: MainAxisSize.min,
+        mainAxisAlignment: MainAxisAlignment.start,
         children: [
-          Icon(Icons.cloud_off_rounded, size: 16, color: cs.onSurfaceVariant),
+          Icon(Icons.cloud_off_rounded, size: 16, color: onAccent),
           const SizedBox(width: 6),
           Flexible(
             child: Text(
               l10n.profileSyncFailed,
               style: theme.textTheme.bodySmall?.copyWith(
-                color: cs.onSurfaceVariant,
+                color: onAccent.withValues(alpha: 0.85),
               ),
             ),
           ),
@@ -981,14 +979,16 @@ class _ProfileHeader extends StatelessWidget {
       );
     } else if (lastSyncedAt != null) {
       syncStatus = Row(
+        mainAxisSize: MainAxisSize.min,
+        mainAxisAlignment: MainAxisAlignment.start,
         children: [
-          Icon(Icons.cloud_done_rounded, size: 16, color: cs.primary),
+          Icon(Icons.cloud_done_rounded, size: 16, color: onAccent),
           const SizedBox(width: 6),
           Flexible(
             child: Text(
               l10n.profileLastSync(_formatTime(lastSyncedAt!)),
               style: theme.textTheme.bodySmall?.copyWith(
-                color: cs.onSurfaceVariant,
+                color: onAccent.withValues(alpha: 0.85),
               ),
             ),
           ),
@@ -999,71 +999,78 @@ class _ProfileHeader extends StatelessWidget {
     }
 
     return Container(
-      padding: const EdgeInsets.all(22),
+      width: double.infinity,
+      padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(24),
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            cs.primary.withValues(alpha: 0.30),
-            cs.surfaceContainerHigh.withValues(alpha: 0.65),
-          ],
-        ),
-        border: Border.all(color: cs.outlineVariant.withValues(alpha: 0.2)),
+        color: cs.primary,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Container(
-                width: 96,
-                height: 96,
+                width: 84,
+                height: 84,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: cs.primary.withValues(alpha: 0.20),
+                  color: onAccent.withValues(alpha: 0.18),
                   border: Border.all(
-                    color: cs.primary.withValues(alpha: 0.65),
+                    color: onAccent.withValues(alpha: 0.28),
                     width: 2,
                   ),
                 ),
-                child: Icon(
-                  Icons.person_rounded,
-                  size: 56,
-                  color: cs.primary,
+                child: ClipOval(
+                  child: CoverImage(
+                    source: avatarSource,
+                    width: 84,
+                    height: 84,
+                    fallback: Icon(
+                      Icons.person_rounded,
+                      size: 48,
+                      color: onAccent,
+                    ),
+                  ),
                 ),
               ),
-              const SizedBox(width: 20),
+              const SizedBox(width: 16),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
                       nickname,
+                      textAlign: TextAlign.start,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.headlineMedium?.copyWith(
+                      style: theme.textTheme.headlineSmall?.copyWith(
+                        color: onAccent,
                         fontWeight: FontWeight.w800,
                       ),
                     ),
                     const SizedBox(height: 2),
                     Text(
                       '@$username',
-                      style: theme.textTheme.bodyLarge?.copyWith(
-                        color: cs.onSurfaceVariant,
+                      textAlign: TextAlign.start,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: onAccent.withValues(alpha: 0.82),
                         fontWeight: FontWeight.w500,
                       ),
                     ),
                     if (loadingProfile) ...[
-                      const SizedBox(height: 10),
-                      const SizedBox(
+                      const SizedBox(height: 8),
+                      SizedBox(
                         width: 16,
                         height: 16,
-                        child: CircularProgressIndicator(strokeWidth: 2),
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: onAccent,
+                        ),
                       ),
                     ] else if (syncStatus is! SizedBox) ...[
-                      const SizedBox(height: 10),
+                      const SizedBox(height: 8),
                       syncStatus,
                     ],
                   ],
@@ -1073,11 +1080,26 @@ class _ProfileHeader extends StatelessWidget {
           ),
           const SizedBox(height: 16),
           Align(
-            alignment: Alignment.centerRight,
-            child: OutlinedButton.icon(
-              onPressed: onSignOut,
-              icon: const Icon(Icons.logout_rounded, size: 18),
-              label: Text(l10n.signOut),
+            alignment: Alignment.bottomRight,
+            child: FilledButton.icon(
+              onPressed: canManualSync ? onSyncNow : null,
+              style: FilledButton.styleFrom(
+                backgroundColor: onAccent,
+                foregroundColor: cs.primary,
+                disabledBackgroundColor: onAccent.withValues(alpha: 0.22),
+                disabledForegroundColor: onAccent.withValues(alpha: 0.65),
+              ),
+              icon: syncing
+                  ? SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: cs.primary,
+                      ),
+                    )
+                  : const Icon(Icons.sync_rounded, size: 18),
+              label: Text(l10n.syncNow),
             ),
           ),
         ],

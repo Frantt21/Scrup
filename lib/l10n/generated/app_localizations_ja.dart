@@ -1125,4 +1125,28 @@ class AppLocalizationsJa extends AppLocalizations {
   String profileLastSync(String time) {
     return 'Sincronizado: $time';
   }
+
+  @override
+  String get syncNow => '今すぐ同期';
+
+  @override
+  String get settingsGeneral => '一般';
+
+  @override
+  String get settingsPlayback => '再生';
+
+  @override
+  String get settingsStorage => 'ストレージ';
+
+  @override
+  String get settingsShortcuts => 'ショートカット';
+
+  @override
+  String get settingsAccount => 'アカウント';
+
+  @override
+  String get signOutHint => 'このデバイスからログアウトします。';
+
+  @override
+  String get accountNotSignedIn => 'ログインしているアカウントはありません。';
 }

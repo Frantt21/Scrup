@@ -320,5 +320,13 @@
   "updateOpenRelease": "릴리스 페이지 열기",
   "updateDownloadAndInstall": "다운로드 및 설치",
   "updateInstalling": "업데이트 설치 중…",
-  "updateUpToDate": "최신 버전입니다"
+  "updateUpToDate": "최신 버전입니다",
+  "syncNow": "지금 동기화",
+  "settingsGeneral": "일반",
+  "settingsPlayback": "재생",
+  "settingsStorage": "저장소",
+  "settingsShortcuts": "단축키",
+  "settingsAccount": "계정",
+  "signOutHint": "이 기기에서 로그아웃합니다.",
+  "accountNotSignedIn": "로그인된 계정이 없습니다."
 }

@@ -20,6 +20,7 @@ class UserSyncService extends ChangeNotifier with WidgetsBindingObserver {
   });
 
   static const Duration syncInterval = Duration(minutes: 5);
+  static const Duration manualSyncCooldown = Duration(seconds: 10);
   static const String _stateKeyPrefix = 'sync.state.v2.';
 
   final AuthService auth;
@@ -28,11 +29,13 @@ class UserSyncService extends ChangeNotifier with WidgetsBindingObserver {
   final PaletteCacheStore? paletteCache;
 
   Timer? _timer;
+  Timer? _manualCooldownTimer;
   bool _started = false;
   bool _running = false;
   bool _disposed = false;
   String? _syncedUid;
   DateTime? _lastSyncedAt;
+  DateTime? _lastManualSyncAt;
   bool _lastSyncFailed = false;
   String? _lastSyncError;
 
@@ -40,6 +43,12 @@ class UserSyncService extends ChangeNotifier with WidgetsBindingObserver {
   DateTime? get lastSyncedAt => _lastSyncedAt;
   bool get lastSyncFailed => _lastSyncFailed;
   String? get lastSyncError => _lastSyncError;
+  bool get canManualSync {
+    if (_running || !auth.isSignedIn) return false;
+    final last = _lastManualSyncAt;
+    return last == null ||
+        DateTime.now().difference(last) >= manualSyncCooldown;
+  }
 
   void start() {
     if (_started) return;
@@ -67,24 +76,40 @@ class UserSyncService extends ChangeNotifier with WidgetsBindingObserver {
       // inmediato cuando cambia el usuario autenticado.
       if (_syncedUid != uid) {
         _syncedUid = uid;
+        _lastManualSyncAt = null;
+        _manualCooldownTimer?.cancel();
+        _manualCooldownTimer = null;
         unawaited(syncNow());
       }
     } else {
       _syncedUid = null;
       _timer?.cancel();
       _timer = null;
+      _manualCooldownTimer?.cancel();
+      _manualCooldownTimer = null;
       _lastSyncedAt = null;
+      _lastManualSyncAt = null;
       _lastSyncFailed = false;
       _lastSyncError = null;
       _notify();
     }
   }
 
-  Future<void> syncNow() async {
+  Future<void> syncNow({bool manual = false}) async {
     if (_running || !auth.isSignedIn) return;
     final client = auth.client;
     final uid = auth.userId;
     if (client == null || uid == null) return;
+    if (manual) {
+      final last = _lastManualSyncAt;
+      if (last != null &&
+          DateTime.now().difference(last) < manualSyncCooldown) {
+        return;
+      }
+      _lastManualSyncAt = DateTime.now();
+      _manualCooldownTimer?.cancel();
+      _manualCooldownTimer = Timer(manualSyncCooldown, _notify);
+    }
     _running = true;
     _notify();
     try {
@@ -93,24 +118,20 @@ class UserSyncService extends ChangeNotifier with WidgetsBindingObserver {
       final playlistsSnapshot = await _syncPlaylists(client, uid, state);
       debugPrint('[sync] playlists: ok');
       final recapTableReady = await _syncRecapSessions(client, uid);
-      debugPrint('[sync] preferences: start');
-      final preferencesSnapshot = await _syncPreferences(
+      debugPrint('[sync] library: start');
+      await _syncLibraryTracks(
         client,
         uid,
-        state,
         dropLegacyRecapSessions: recapTableReady,
       );
-      debugPrint('[sync] preferences: ok');
+      debugPrint('[sync] library: ok');
       debugPrint('[sync] palettes: start');
       await _syncPalettes(client, uid);
       debugPrint('[sync] palettes: ok');
       debugPrint('[sync] recap: start');
       await _pushRecap(client, uid);
       debugPrint('[sync] recap: ok');
-      await _saveState(uid, {
-        'playlists': playlistsSnapshot,
-        'preferences': preferencesSnapshot,
-      });
+      await _saveState(uid, {'playlists': playlistsSnapshot});
       _lastSyncedAt = DateTime.now();
       _lastSyncFailed = false;
       _lastSyncError = null;
@@ -152,9 +173,7 @@ class UserSyncService extends ChangeNotifier with WidgetsBindingObserver {
     final local = await db.exportPlaylistsForSync();
     final remoteRows = await client
         .from('playlists')
-        .select(
-          'name, description, cover_url, is_favorites, tracks, created_at',
-        )
+        .select('name, description, is_favorites, tracks, created_at')
         .eq('user_id', uid);
     final remote = <SyncPlaylist>[
       for (final raw in remoteRows)
@@ -176,13 +195,11 @@ class UserSyncService extends ChangeNotifier with WidgetsBindingObserver {
     return encodePlaylistSnapshot(merged.snapshot);
   }
 
-  Future<Map<String, dynamic>> _syncPreferences(
+  Future<void> _syncLibraryTracks(
     SupabaseClient client,
-    String uid,
-    Map<String, dynamic> state, {
+    String uid, {
     required bool dropLegacyRecapSessions,
   }) async {
-    final local = await settings.exportPreferencesForSync();
     final row = await client
         .from('profiles')
         .select('preferences')
@@ -192,11 +209,6 @@ class UserSyncService extends ChangeNotifier with WidgetsBindingObserver {
     final remote = rawRemote is Map
         ? Map<String, dynamic>.from(rawRemote)
         : <String, dynamic>{};
-    final rawBase = state['preferences'];
-    final base = rawBase is Map ? Map<String, dynamic>.from(rawBase) : null;
-    final merged = mergePreferences(local: local, remote: remote, base: base);
-    debugPrint('[sync] preferences: locale=${merged['locale']}');
-    await settings.applySyncedPreferences(merged);
 
     final localTracks = await db.exportLibraryTracksForSync();
     final remoteTracks = decodeSyncTracks(remote['library_tracks']);
@@ -211,19 +223,16 @@ class UserSyncService extends ChangeNotifier with WidgetsBindingObserver {
     await db.applySyncedLibraryTracks(mergedTracks);
 
     final payload = <String, dynamic>{
-      ...remote,
-      ...merged,
       'library_tracks': encodeSyncTracks(mergedTracks),
       'updated_at': DateTime.now().toUtc().toIso8601String(),
     };
-    // Las sesiones ya viven en public.listen_sessions; limpia la clave
-    // antigua que se había metido dentro de preferences.
-    if (dropLegacyRecapSessions) payload.remove('recap_sessions');
+    if (!dropLegacyRecapSessions && remote.containsKey('recap_sessions')) {
+      payload['recap_sessions'] = remote['recap_sessions'];
+    }
     await client
         .from('profiles')
         .update({'preferences': payload})
         .eq('id', uid);
-    return preferenceSnapshot(merged);
   }
 
   /// Sincroniza los chunks de escucha contra la tabla dedicada
@@ -240,7 +249,7 @@ class UserSyncService extends ChangeNotifier with WidgetsBindingObserver {
             .select(
               'id, track_id, title, artist, duration_seconds, album, '
               'thumbnail_url, playlist_key, playlist_name, '
-              'playlist_cover_url, seconds, listened_at',
+              'seconds, listened_at',
             )
             .eq('user_id', uid)
             .order('id', ascending: true)
@@ -396,12 +405,7 @@ class UserSyncService extends ChangeNotifier with WidgetsBindingObserver {
         ],
         'top_playlists': [
           for (final p in topPlaylists)
-            {
-              'playlist_id': p.playlistId,
-              'name': p.name,
-              'cover_url': p.coverUrl,
-              'seconds': p.seconds,
-            },
+            {'playlist_id': p.playlistId, 'name': p.name, 'seconds': p.seconds},
         ],
         'updated_at': now.toUtc().toIso8601String(),
       });
@@ -417,6 +421,7 @@ class UserSyncService extends ChangeNotifier with WidgetsBindingObserver {
   void dispose() {
     _disposed = true;
     _timer?.cancel();
+    _manualCooldownTimer?.cancel();
     if (_started) {
       WidgetsBinding.instance.removeObserver(this);
       auth.removeListener(_onAuthChanged);

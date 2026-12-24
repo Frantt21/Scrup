@@ -51,9 +51,6 @@ class CrossfadeBackend implements AudioBackend {
       _main.bufferingStream.listen(_bufCtrl.add),
       _main.errorStream.listen(_errCtrl.add),
       _main.completedStream.listen(_comCtrl.add),
-      _main.volumeStream.listen((v) {
-        if (!isFading) _volCtrl.add(v);
-      }),
     ];
   }
 
@@ -245,16 +242,20 @@ class CrossfadeBackend implements AudioBackend {
   }
 
   @override
-  Future<void> setVolume(double volume) {
+  Future<void> setVolume(double volume) async {
     final v = volume.clamp(0.0, 1.0);
-    if (!isFading) _userVolume = v;
-    return _main.setVolume(isFading ? _mainVolumeDuringFade() : v);
+    _userVolume = v;
+    _volCtrl.add(v);
+    if (!isFading) {
+      await _main.setVolume(v);
+      return;
+    }
+    final p = fadeProgress.value;
+    await Future.wait([
+      _main.setVolume(v * fadeOutGain(p)),
+      _incoming.setVolume(v * fadeInGain(p)),
+    ]);
   }
-
-  // Con isFading un setVolume externo no rompe la rampa: se aplica sobre el
-  // principal respetando el progreso (el usuario subió/bajó a mitad de fade).
-  double _mainVolumeDuringFade() =>
-      _userVolume * fadeOutGain(fadeProgress.value);
 
   @override
   Future<void> setAudioDevice(AudioDevice device) =>

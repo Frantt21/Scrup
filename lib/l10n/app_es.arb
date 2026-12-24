@@ -539,5 +539,13 @@
         "type": "String"
       }
     }
-  }
+  },
+  "syncNow": "Sincronizar ahora",
+  "settingsGeneral": "General",
+  "settingsPlayback": "Reproducción",
+  "settingsStorage": "Almacenamiento",
+  "settingsShortcuts": "Atajos",
+  "settingsAccount": "Cuenta",
+  "signOutHint": "Cierra tu sesión en este dispositivo.",
+  "accountNotSignedIn": "No hay ninguna sesión iniciada."
 }
