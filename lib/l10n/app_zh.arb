@@ -328,5 +328,11 @@
   "settingsShortcuts": "快捷键",
   "settingsAccount": "账户",
   "signOutHint": "在此设备上退出登录。",
-  "accountNotSignedIn": "当前未登录任何账户。"
+  "accountNotSignedIn": "当前未登录任何账户。",
+  "playlistAccentBackground": "强调色背景",
+  "playlistAccentBackgroundHint": "用封面颜色为播放列表详情背景着色。关闭后将使用黑色背景，同时保留按钮的强调色。",
+  "fullscreenBackdrop": "全屏背景",
+  "fullscreenBackdropHint": "全屏播放器的背景样式。",
+  "fullscreenBackdropLiquid": "液体",
+  "fullscreenBackdropSpectrum": "频谱"
 }

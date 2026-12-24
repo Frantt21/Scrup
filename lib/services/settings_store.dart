@@ -3,6 +3,9 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+/// Background style for the desktop fullscreen player.
+enum FullscreenBackdropStyle { liquid, spectrum }
+
 /// Persists user preferences across sessions via SharedPreferences.
 class SettingsStore {
   static const _volumeKey = 'player.volume';
@@ -20,6 +23,7 @@ class SettingsStore {
   static const _queueIndexKey = 'player.queue_index';
   static const _activePlaylistIdKey = 'player.active_playlist_id';
   static const _flatPlaylistHeaderKey = 'ui.flat_playlist_header';
+  static const _fullscreenBackdropStyleKey = 'ui.fullscreen_backdrop_style';
   static const _crossfadeKey = 'player.crossfade_seconds';
   static const _resumeKey = 'player.resume';
   static const _cacheMaxSizeKey = 'cache.max_size_mb';
@@ -29,6 +33,8 @@ class SettingsStore {
   static const _queueWidthKey = 'ui.queue_width';
   final ValueNotifier<bool> playerAnimationEnabled = ValueNotifier(true);
   final ValueNotifier<bool> lyricsSweepEnabled = ValueNotifier(false);
+  final ValueNotifier<FullscreenBackdropStyle> fullscreenBackdropStyle =
+      ValueNotifier(FullscreenBackdropStyle.liquid);
 
   /// Segundos de crossfade persistidos (0 = off). El slider de ajustes
   /// lee/escribe a través de este valor; el PlayerService lo consume.
@@ -352,6 +358,23 @@ class SettingsStore {
     final prefs = await _instance;
     final value = prefs.getBool(_flatPlaylistHeaderKey);
     _flatPlaylistHeaderCache = value;
+    return value;
+  }
+
+  /// Estilo del fondo del reproductor fullscreen de escritorio.
+  Future<void> setFullscreenBackdropStyle(FullscreenBackdropStyle style) async {
+    fullscreenBackdropStyle.value = style;
+    final prefs = await _instance;
+    await prefs.setString(_fullscreenBackdropStyleKey, style.name);
+  }
+
+  Future<FullscreenBackdropStyle> loadFullscreenBackdropStyle() async {
+    final prefs = await _instance;
+    final saved = prefs.getString(_fullscreenBackdropStyleKey);
+    final value =
+        FullscreenBackdropStyle.values.asNameMap()[saved] ??
+        FullscreenBackdropStyle.liquid;
+    fullscreenBackdropStyle.value = value;
     return value;
   }
 

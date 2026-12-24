@@ -1163,4 +1163,24 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get accountNotSignedIn => 'No account is signed in.';
+
+  @override
+  String get playlistAccentBackground => 'Accent background';
+
+  @override
+  String get playlistAccentBackgroundHint =>
+      'Tints the playlist detail background with the cover color. Turn off for a black background while keeping accent buttons.';
+
+  @override
+  String get fullscreenBackdrop => 'Fullscreen backdrop';
+
+  @override
+  String get fullscreenBackdropHint =>
+      'Background style for the fullscreen player.';
+
+  @override
+  String get fullscreenBackdropLiquid => 'Liquid';
+
+  @override
+  String get fullscreenBackdropSpectrum => 'Spectrum';
 }

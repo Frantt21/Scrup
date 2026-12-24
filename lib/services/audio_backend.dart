@@ -5,6 +5,15 @@ import 'package:media_kit/media_kit.dart' show AudioDevice;
 /// (Android/ExoPlayer). [PlayerService] solo habla con esta interfaz, así el
 /// backend se puede cambiar por plataforma sin tocar la lógica de cola,
 /// acento, artwork ni la UI.
+/// Capacidad opcional de análisis espectral en tiempo real. Solo la implementa
+/// el backend de desktop (media_kit); Android no carga el fullscreen ni el
+/// espectro, así que su backend no expone ni ejecuta esta lógica.
+abstract interface class AudioSpectrumSource {
+  /// Bandas (0..1) calculadas a partir del audio real en reproducción. Solo
+  /// emite mientras haya oyentes.
+  Stream<List<double>> get spectrumStream;
+}
+
 abstract class AudioBackend {
   Stream<Duration> get positionStream;
 

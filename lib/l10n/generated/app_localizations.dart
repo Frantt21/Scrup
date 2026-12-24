@@ -2250,6 +2250,42 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'No hay ninguna sesión iniciada.'**
   String get accountNotSignedIn;
+
+  /// No description provided for @playlistAccentBackground.
+  ///
+  /// In es, this message translates to:
+  /// **'Fondo con acento'**
+  String get playlistAccentBackground;
+
+  /// No description provided for @playlistAccentBackgroundHint.
+  ///
+  /// In es, this message translates to:
+  /// **'Tiñe el fondo del detalle con el color de la portada. Desactívalo para dejar el fondo negro y mantener los botones con acento.'**
+  String get playlistAccentBackgroundHint;
+
+  /// No description provided for @fullscreenBackdrop.
+  ///
+  /// In es, this message translates to:
+  /// **'Fondo en pantalla completa'**
+  String get fullscreenBackdrop;
+
+  /// No description provided for @fullscreenBackdropHint.
+  ///
+  /// In es, this message translates to:
+  /// **'Estilo del fondo del reproductor en pantalla completa.'**
+  String get fullscreenBackdropHint;
+
+  /// No description provided for @fullscreenBackdropLiquid.
+  ///
+  /// In es, this message translates to:
+  /// **'Líquido'**
+  String get fullscreenBackdropLiquid;
+
+  /// No description provided for @fullscreenBackdropSpectrum.
+  ///
+  /// In es, this message translates to:
+  /// **'Espectro'**
+  String get fullscreenBackdropSpectrum;
 }
 
 class _AppLocalizationsDelegate

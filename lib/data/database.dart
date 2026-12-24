@@ -34,6 +34,9 @@ class Playlist {
   /// Last time the playlist was played (null if never played).
   final DateTime? lastPlayedAt;
 
+  /// Whether the mobile detail background is tinted with the cover accent.
+  final bool accentBackground;
+
   const Playlist({
     required this.id,
     required this.name,
@@ -42,6 +45,7 @@ class Playlist {
     this.description,
     this.isFavorites = false,
     this.lastPlayedAt,
+    this.accentBackground = true,
   });
 }
 
@@ -162,7 +166,7 @@ class AppDatabase extends _$AppDatabase {
       );
 
   @override
-  int get schemaVersion => 15;
+  int get schemaVersion => 16;
 
   /// Registra un fallo de reparación (best-effort) sin reventar el arranque.
   void _logMigrationFailure(String step, Object error) {
@@ -256,6 +260,14 @@ class AppDatabase extends _$AppDatabase {
           }
         }
         await _backfillListenSessionsForSync();
+      }
+      if (from < 16) {
+        // Fondo del detalle de playlist por playlist (Android).
+        try {
+          await m.addColumn(playlists, playlists.accentBackground);
+        } on Exception catch (e) {
+          if (!e.toString().contains('duplicate column name')) rethrow;
+        }
       }
     },
     beforeOpen: (details) async {
@@ -657,6 +669,7 @@ class AppDatabase extends _$AppDatabase {
               description: r.description,
               isFavorites: r.isFavorites,
               lastPlayedAt: r.lastPlayedAt,
+              accentBackground: r.accentBackground,
             ),
           )
           .toList(),
@@ -682,6 +695,7 @@ class AppDatabase extends _$AppDatabase {
               description: r.description,
               isFavorites: r.isFavorites,
               lastPlayedAt: r.lastPlayedAt,
+              accentBackground: r.accentBackground,
             ),
           )
           .toList(),
@@ -709,6 +723,7 @@ class AppDatabase extends _$AppDatabase {
               description: r.description,
               isFavorites: r.isFavorites,
               lastPlayedAt: r.lastPlayedAt,
+              accentBackground: r.accentBackground,
             ),
     );
   }
@@ -756,6 +771,14 @@ class AppDatabase extends _$AppDatabase {
       coverUrl: row.coverUrl,
       description: row.description,
       isFavorites: row.isFavorites,
+      accentBackground: row.accentBackground,
+    );
+  }
+
+  /// Activa/desactiva el fondo con acento del detalle de una playlist.
+  Future<void> setPlaylistAccentBackground(int playlistId, bool enabled) async {
+    await (update(playlists)..where((p) => p.id.equals(playlistId))).write(
+      PlaylistsCompanion(accentBackground: Value(enabled)),
     );
   }
 

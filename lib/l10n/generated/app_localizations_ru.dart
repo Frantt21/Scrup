@@ -1173,4 +1173,23 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get accountNotSignedIn => 'Нет активного аккаунта.';
+
+  @override
+  String get playlistAccentBackground => 'Акцентный фон';
+
+  @override
+  String get playlistAccentBackgroundHint =>
+      'Окрашивает фон плейлиста в цвет обложки. Отключите, чтобы фон стал чёрным, а акцентные кнопки сохранились.';
+
+  @override
+  String get fullscreenBackdrop => 'Фон полноэкранного режима';
+
+  @override
+  String get fullscreenBackdropHint => 'Стиль фона полноэкранного плеера.';
+
+  @override
+  String get fullscreenBackdropLiquid => 'Жидкий';
+
+  @override
+  String get fullscreenBackdropSpectrum => 'Спектр';
 }

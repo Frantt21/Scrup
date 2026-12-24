@@ -12,6 +12,7 @@ import '../../services/ytmusic_service.dart' show YtmAlbum;
 import '../playback.dart';
 import '../widgets/cover_image.dart';
 import '../widgets/now_playing_bars.dart';
+import '../widgets/player_bar.dart' show mobileScrollClearance;
 import '../widgets/playlists_sidebar.dart' show playlistAccent;
 import '../widgets/create_playlist_dialog.dart';
 import '../widgets/screen_header.dart';
@@ -148,7 +149,10 @@ class _LibraryViewState extends State<LibraryView> {
   void _onActiveChanged() {
     if (mounted) {
       setState(
-        () => _activePlaylistId = context.read<PlayerService>().activePlaylistId.value,
+        () => _activePlaylistId = context
+            .read<PlayerService>()
+            .activePlaylistId
+            .value,
       );
     }
   }
@@ -246,7 +250,7 @@ class _LibraryViewState extends State<LibraryView> {
     final cs = theme.colorScheme;
     final filtered = _filtered;
     final searching = _searchOpen && _searchCtrl.text.trim().isNotEmpty;
-      // Con búsqueda activa, los resultados (playlists) mandan sobre el tab.
+    // Con búsqueda activa, los resultados (playlists) mandan sobre el tab.
     final tab = searching ? _LibraryTab.playlists : _tab;
 
     return CustomScrollView(
@@ -353,7 +357,9 @@ class _LibraryViewState extends State<LibraryView> {
           ),
         ),
         ..._buildSectionSlivers(l10n, theme, cs, tab, filtered, searching),
-        const SliverToBoxAdapter(child: SizedBox(height: 16)),
+        SliverToBoxAdapter(
+          child: SizedBox(height: mobileScrollClearance(context)),
+        ),
       ],
     );
   }

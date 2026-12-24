@@ -14,7 +14,8 @@ import '../../core/track.dart';
 import '../../data/database.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../services/player_service.dart';
-import '../../services/search_service.dart' show SearchService, YtmAlbum, YtmArtist;
+import '../../services/search_service.dart'
+    show SearchService, YtmAlbum, YtmArtist;
 import '../playback.dart';
 import '../playlist_actions.dart';
 import '../theme_controller.dart';
@@ -26,7 +27,8 @@ import '../widgets/drag_scroll.dart';
 import '../widgets/now_playing_bars.dart';
 import '../widgets/playlists_sidebar.dart'
     show playlistAccent, kSidebarWidth, libraryGridCardWidth;
-import '../widgets/player_bar.dart' show kPlayerClearance, kPlayerOverlayInset;
+import '../widgets/player_bar.dart'
+    show kPlayerClearance, kPlayerOverlayInset, mobileScrollClearance;
 
 /// Home screen: search bar on top and recent plays in a 1:1 grid of ONLY TWO ROWS (columns adjust to the window width; other recent tracks are not shown). Playlists live in the side container.
 ///
@@ -35,6 +37,7 @@ import '../widgets/player_bar.dart' show kPlayerClearance, kPlayerOverlayInset;
 /// de recap se estira a la misma altura para que la fila/columna quede
 /// pareja en ambas plataformas.
 const double kHomeBannerHeight = 72;
+
 class HomeView extends StatefulWidget {
   /// Called when submitting a search from home (AppShell switches to the Search view and passes the query).
   final ValueChanged<String>? onSearch;
@@ -140,7 +143,9 @@ class _HomeViewState extends State<HomeView> {
     if (kHideHomeRecents) {
       _loaded = true;
     } else {
-      _recentStream = context.read<AppDatabase>().watchRecentlyPlayed(limit: 30);
+      _recentStream = context.read<AppDatabase>().watchRecentlyPlayed(
+        limit: 30,
+      );
       _sub = _recentStream.listen((tracks) {
         if (!mounted) return;
         // Skip si no cambió nada (emisiones redundantes del stream).
@@ -155,16 +160,16 @@ class _HomeViewState extends State<HomeView> {
           .read<AppDatabase>()
           .watchRecentPlaylists(limit: 12)
           .listen((playlists) {
-        if (!mounted) return;
-        setState(() => _recentPlaylists = playlists);
-      });
+            if (!mounted) return;
+            setState(() => _recentPlaylists = playlists);
+          });
       _visitedArtistsSub = context
           .read<AppDatabase>()
           .watchVisitedArtists(limit: 12)
           .listen((artists) {
-        if (!mounted) return;
-        setState(() => _visitedArtists = artists);
-      });
+            if (!mounted) return;
+            setState(() => _visitedArtists = artists);
+          });
       // Albums recomendados: primera carga tras el primer frame (no compite
       // con el arranque de home) y recarga con debounce cuando cambian las
       // playlists (añadir/quitar canciones cambia los seeds).
@@ -188,9 +193,10 @@ class _HomeViewState extends State<HomeView> {
       unawaited(
         context.read<AppDatabase>().ensureFavoritesPlaylist().then((id) {
           if (!mounted) return;
-          _likesStream = context
-              .read<AppDatabase>()
-              .watchLatestPlaylistTracks(id, limit: 3);
+          _likesStream = context.read<AppDatabase>().watchLatestPlaylistTracks(
+            id,
+            limit: 3,
+          );
           _likesSub = _likesStream!.listen((tracks) {
             if (!mounted) return;
             setState(() => _likes = tracks);
@@ -223,7 +229,8 @@ class _HomeViewState extends State<HomeView> {
       setState(() => _playing = p);
     });
     _onActivePlaylistChanged = () {
-      if (mounted) setState(() => _activePlaylistId = player.activePlaylistId.value);
+      if (mounted)
+        setState(() => _activePlaylistId = player.activePlaylistId.value);
     };
     player.activePlaylistId.addListener(_onActivePlaylistChanged!);
   }
@@ -325,9 +332,9 @@ class _HomeViewState extends State<HomeView> {
     if (_trendingLoaded) return;
     final token = ++_trendingToken;
     try {
-      final tracks = await context
-          .read<SearchService>()
-          .fetchWeeklyTrending(limit: 14);
+      final tracks = await context.read<SearchService>().fetchWeeklyTrending(
+        limit: 14,
+      );
       if (!mounted || token != _trendingToken) return;
       setState(() {
         _trending = tracks;
@@ -399,335 +406,333 @@ class _HomeViewState extends State<HomeView> {
         );
 
         final Widget scroll = CustomScrollView(
-                slivers: [
-                  // En móvil: header ALINEADO con los demás screens: título
-                  // "Scrup" a la izquierda + botón de búsqueda que navega a la
-                  // vista Buscar. Al ser edge-to-edge, el header se hunde con
-                  // el inset de la barra de estado (topInset) igual que las
-                  // otras vistas con SafeArea. En desktop se mantiene el campo
-                  // de búsqueda scrolleable dentro del panel.
-                  mobile
-                      ? SliverPersistentHeader(
-                          // Header FIJO y transparente: siempre visible al
-                          // scrollear (pinned) y sin fondo — el contenido y
-                          // el degradado de acento pasan por detrás.
-                          pinned: true,
-                          floating: false,
-                          delegate: _HomeHeaderDelegate(
-                            topInset: topInset,
-                            // Alineado con el header de LIBRERÍA: título
-                            // headlineSmall a la izquierda + botón tonal de
-                            // 40dp a la derecha (misma altura de fila).
-                            child: Row(
-                              crossAxisAlignment: CrossAxisAlignment.center,
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    'Scrup',
-                                    style: theme.textTheme.headlineSmall
-                                        ?.copyWith(
-                                          fontWeight: FontWeight.w700,
-                                        ),
-                                  ),
-                                ),
-                                SizedBox(
-                                  width: 40,
-                                  height: 40,
-                                  child: IconButton.filledTonal(
-                                    onPressed: widget.onOpenSearch,
-                                    icon: const Icon(Icons.search_rounded),
-                                    visualDensity: VisualDensity.compact,
-                                    padding: EdgeInsets.zero,
-                                    tooltip: l10n.searchHint,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        )
-                      : SliverToBoxAdapter(
-                          child: Padding(
-                            padding: const EdgeInsets.fromLTRB(24, 20, 24, 16),
-                            // BLUR real: el campo translúcido difumina el
-                            // degradado de acento que pasa por detrás.
-                            child: ClipRRect(
-                              borderRadius: BorderRadius.circular(28),
-                              child: BackdropFilter(
-                                filter: ImageFilter.blur(
-                                  sigmaX: 14,
-                                  sigmaY: 14,
-                                ),
-                                child: searchField,
+          slivers: [
+            // En móvil: header ALINEADO con los demás screens: título
+            // "Scrup" a la izquierda + botón de búsqueda que navega a la
+            // vista Buscar. Al ser edge-to-edge, el header se hunde con
+            // el inset de la barra de estado (topInset) igual que las
+            // otras vistas con SafeArea. En desktop se mantiene el campo
+            // de búsqueda scrolleable dentro del panel.
+            mobile
+                ? SliverPersistentHeader(
+                    // Header FIJO y transparente: siempre visible al
+                    // scrollear (pinned) y sin fondo — el contenido y
+                    // el degradado de acento pasan por detrás.
+                    pinned: true,
+                    floating: false,
+                    delegate: _HomeHeaderDelegate(
+                      topInset: topInset,
+                      // Alineado con el header de LIBRERÍA: título
+                      // headlineSmall a la izquierda + botón tonal de
+                      // 40dp a la derecha (misma altura de fila).
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        children: [
+                          Expanded(
+                            child: Text(
+                              'Scrup',
+                              style: theme.textTheme.headlineSmall?.copyWith(
+                                fontWeight: FontWeight.w700,
                               ),
                             ),
                           ),
-                        ),
-                  if (!_loaded)
-                    const SliverToBoxAdapter(
-                      child: Padding(
-                        padding: EdgeInsets.symmetric(vertical: 48),
-                        child: Center(child: CircularProgressIndicator()),
+                          SizedBox(
+                            width: 40,
+                            height: 40,
+                            child: IconButton.filledTonal(
+                              onPressed: widget.onOpenSearch,
+                              icon: const Icon(Icons.search_rounded),
+                              visualDensity: VisualDensity.compact,
+                              padding: EdgeInsets.zero,
+                              tooltip: l10n.searchHint,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                  // ── Banners "Tus me gusta" + "Recap" ────────────────
-                  // Desktop: lado a lado [Your likes][Your recap]; móvil:
-                  // apilados a ancho completo. Likes abre la playlist de
-                  // favoritos REAL (gestionada por el AppShell); recap abre
-                  // el screen de estadísticas.
-                  if (_loaded)
-                    SliverToBoxAdapter(
-                      child: Padding(
-                        padding: EdgeInsets.fromLTRB(
-                          mobile ? 16 : 24,
-                          8,
-                          mobile ? 16 : 24,
-                          12,
+                  )
+                : SliverToBoxAdapter(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(24, 20, 24, 16),
+                      // BLUR real: el campo translúcido difumina el
+                      // degradado de acento que pasa por detrás.
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(28),
+                        child: BackdropFilter(
+                          filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
+                          child: searchField,
                         ),
-                        child: mobile
-                            ? Column(
-                                children: [
-                                  if (_likes.isNotEmpty) ...[
-                                    _YourLikesBanner(
+                      ),
+                    ),
+                  ),
+            if (!_loaded)
+              const SliverToBoxAdapter(
+                child: Padding(
+                  padding: EdgeInsets.symmetric(vertical: 48),
+                  child: Center(child: CircularProgressIndicator()),
+                ),
+              ),
+            // ── Banners "Tus me gusta" + "Recap" ────────────────
+            // Desktop: lado a lado [Your likes][Your recap]; móvil:
+            // apilados a ancho completo. Likes abre la playlist de
+            // favoritos REAL (gestionada por el AppShell); recap abre
+            // el screen de estadísticas.
+            if (_loaded)
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    mobile ? 16 : 24,
+                    8,
+                    mobile ? 16 : 24,
+                    12,
+                  ),
+                  child: mobile
+                      ? Column(
+                          children: [
+                            if (_likes.isNotEmpty) ...[
+                              _YourLikesBanner(
+                                likes: _likes,
+                                title: l10n.yourLikes,
+                                onOpenPlaylist: () async {
+                                  final db = context.read<AppDatabase>();
+                                  final id = await db.ensureFavoritesPlaylist();
+                                  final pl = await db.getPlaylist(id);
+                                  if (pl != null && context.mounted) {
+                                    _openPlaylist(pl);
+                                  }
+                                },
+                              ),
+                              const SizedBox(height: 10),
+                            ],
+                            _RecapBanner(
+                              title: l10n.recapTitle,
+                              subtitle: l10n.recapBannerSubtitle,
+                              onOpen: widget.onOpenRecap,
+                            ),
+                          ],
+                        )
+                      : SizedBox(
+                          // Altura fija = pila de portadas de likes.
+                          // SIN CrossAxisAlignment.stretch: dentro de
+                          // un sliver dispara el assertion de semantics
+                          // (!semantics.parentDataDirty) y no pinta los
+                          // banners. Cada banner llena con SizedBox.expand.
+                          height: 72,
+                          child: Row(
+                            children: [
+                              if (_likes.isNotEmpty)
+                                Expanded(
+                                  child: SizedBox.expand(
+                                    child: _YourLikesBanner(
                                       likes: _likes,
                                       title: l10n.yourLikes,
                                       onOpenPlaylist: () async {
                                         final db = context.read<AppDatabase>();
-                                        final id =
-                                            await db.ensureFavoritesPlaylist();
+                                        final id = await db
+                                            .ensureFavoritesPlaylist();
                                         final pl = await db.getPlaylist(id);
                                         if (pl != null && context.mounted) {
                                           _openPlaylist(pl);
                                         }
                                       },
                                     ),
-                                    const SizedBox(height: 10),
-                                  ],
-                                  _RecapBanner(
+                                  ),
+                                ),
+                              if (_likes.isNotEmpty) const SizedBox(width: 10),
+                              Expanded(
+                                child: SizedBox.expand(
+                                  child: _RecapBanner(
                                     title: l10n.recapTitle,
                                     subtitle: l10n.recapBannerSubtitle,
                                     onOpen: widget.onOpenRecap,
                                   ),
-                                ],
-                              )
-                            : SizedBox(
-                                // Altura fija = pila de portadas de likes.
-                                // SIN CrossAxisAlignment.stretch: dentro de
-                                // un sliver dispara el assertion de semantics
-                                // (!semantics.parentDataDirty) y no pinta los
-                                // banners. Cada banner llena con SizedBox.expand.
-                                height: 72,
-                                child: Row(
-                                  children: [
-                                    if (_likes.isNotEmpty)
-                                      Expanded(
-                                        child: SizedBox.expand(
-                                          child: _YourLikesBanner(
-                                            likes: _likes,
-                                            title: l10n.yourLikes,
-                                            onOpenPlaylist: () async {
-                                              final db =
-                                                  context.read<AppDatabase>();
-                                              final id =
-                                                  await db.ensureFavoritesPlaylist();
-                                              final pl = await db.getPlaylist(id);
-                                              if (pl != null && context.mounted) {
-                                                _openPlaylist(pl);
-                                              }
-                                            },
-                                          ),
-                                        ),
-                                      ),
-                                    if (_likes.isNotEmpty)
-                                      const SizedBox(width: 10),
-                                    Expanded(
-                                      child: SizedBox.expand(
-                                        child: _RecapBanner(
-                                          title: l10n.recapTitle,
-                                          subtitle: l10n.recapBannerSubtitle,
-                                          onOpen: widget.onOpenRecap,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
                                 ),
                               ),
-                      ),
-                    ),
-                  if (_loaded)
-                    SliverToBoxAdapter(
-                      child: Padding(
-                        padding: EdgeInsets.fromLTRB(
-                            mobile ? 16 : 24, 4, mobile ? 16 : 24, 8),
-                        child: _recent.isEmpty
-                            ? _EmptyHint(theme: theme)
-                            : Text(
-                                l10n.recentTitle,
-                                style: theme.textTheme.titleMedium?.copyWith(
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                      ),
-                    ),
-                  if (_loaded && _recent.isNotEmpty)
-                    SliverPadding(
-                      // Sin clearance inferior: el player flotante NO tapa
-                      // esta zona (está a mitad del panel) y el hueco que
-                      // dejaba (104px) era el gran vacío antes de las
-                      // playlists recientes. El espaciador del final se
-                      // encarga del despeje del player.
-                      padding: EdgeInsets.fromLTRB(
-                        mobile ? 16 : 24, 0, mobile ? 16 : 24, mobile ? 12 : 8,
-                      ),
-                      sliver: SliverGrid(
-                        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                          crossAxisCount: cols,
-                          mainAxisSpacing: mobile ? 6 : 10,
-                          crossAxisSpacing: mobile ? 6 : 10,
-                          childAspectRatio: 1,
+                            ],
+                          ),
                         ),
-                        delegate: SliverChildBuilderDelegate((context, i) {
-                          final track = _recent[i];
-                          return _RecentCard(
-                            track: track,
-                            onPlay: () => playTrack(context, track),
-                            isCurrent: track.id == _currentTrack?.id,
-                            isPlaying: _playing,
-                          );
-                        }, childCount: visible),
-                      ),
-                    ),
-                  // Recent playlists (DESPUÉS del grid de recientes).
-                  // Desktop: GRID del MISMO tamaño que las cards de
-                  // recientes (mismas columnas que el grid de arriba).
-                  // Sin clearance extra: el grid de recientes ya deja su
-                  // propio hueco inferior; aquí solo el gap de sección.
-                  if (recentPlaylists.isNotEmpty)
-                    SliverPadding(
-                      // MISMA separación entre secciones que las demás
-                      // (16): antes eran 4/2 y la sección quedaba pegada.
-                      padding: const EdgeInsets.only(top: 16),
-                      sliver: SliverToBoxAdapter(
-                        child: mobile
-                          ? _RecentPlaylistsRow(
-                              playlists: recentPlaylists,
-                              activePlaylistId: _activePlaylistId,
-                              isPlaying: _playing,
-                              onOpen: _openPlaylist,
-                            )
-                          : _RecentPlaylistsGrid(
-                              playlists: recentPlaylists,
-                              cols: pCols,
-                              cardExtent: playlistExtent,
-                              activePlaylistId: _activePlaylistId,
-                              isPlaying: _playing,
-                              onOpen: _openPlaylist,
-                            ),
-                      ),
-                    ),
-                  // Tendencias semanales (DESPUÉS de las playlists
-                  // recientes y ANTES de los álbumes con canciones): charts
-                  // de YT Music. MISMO GRID que las recientes (cards 1:1,
-                  // mismas columnas y espaciados).
-                  if (_trending.isNotEmpty) ...[
-                    SliverToBoxAdapter(
-                      child: Padding(
-                        // MISMO ritmo de sección: 16 arriba (separación
-                        // entre secciones) + 8 abajo (título → cards).
-                        padding: EdgeInsets.fromLTRB(
-                          mobile ? 16 : 24,
-                          16,
-                          mobile ? 16 : 24,
-                          8,
-                        ),
-                        child: Text(
-                          l10n.trendingTitle,
+                ),
+              ),
+            if (_loaded)
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    mobile ? 16 : 24,
+                    4,
+                    mobile ? 16 : 24,
+                    8,
+                  ),
+                  child: _recent.isEmpty
+                      ? _EmptyHint(theme: theme)
+                      : Text(
+                          l10n.recentTitle,
                           style: theme.textTheme.titleMedium?.copyWith(
                             fontWeight: FontWeight.w700,
                           ),
                         ),
-                      ),
-                    ),
-                    if (mobile)
-                      // Móvil: carrusel paginado 3×2 con indicador de puntos
-                      // (en vez del grid de 3 columnas con 5 filas).
-                      SliverToBoxAdapter(
-                        child: Padding(
-                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                          child: _TrendingPager(
-                            tracks: _trending,
-                            onPlay: (t) => unawaited(playTrack(context, t)),
-                            currentTrackId: _currentTrack?.id,
-                            isPlaying: _playing,
-                          ),
+                ),
+              ),
+            if (_loaded && _recent.isNotEmpty)
+              SliverPadding(
+                // Sin clearance inferior: el player flotante NO tapa
+                // esta zona (está a mitad del panel) y el hueco que
+                // dejaba (104px) era el gran vacío antes de las
+                // playlists recientes. El espaciador del final se
+                // encarga del despeje del player.
+                padding: EdgeInsets.fromLTRB(
+                  mobile ? 16 : 24,
+                  0,
+                  mobile ? 16 : 24,
+                  mobile ? 12 : 8,
+                ),
+                sliver: SliverGrid(
+                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: cols,
+                    mainAxisSpacing: mobile ? 6 : 10,
+                    crossAxisSpacing: mobile ? 6 : 10,
+                    childAspectRatio: 1,
+                  ),
+                  delegate: SliverChildBuilderDelegate((context, i) {
+                    final track = _recent[i];
+                    return _RecentCard(
+                      track: track,
+                      onPlay: () => playTrack(context, track),
+                      isCurrent: track.id == _currentTrack?.id,
+                      isPlaying: _playing,
+                    );
+                  }, childCount: visible),
+                ),
+              ),
+            // Recent playlists (DESPUÉS del grid de recientes).
+            // Desktop: GRID del MISMO tamaño que las cards de
+            // recientes (mismas columnas que el grid de arriba).
+            // Sin clearance extra: el grid de recientes ya deja su
+            // propio hueco inferior; aquí solo el gap de sección.
+            if (recentPlaylists.isNotEmpty)
+              SliverPadding(
+                // MISMA separación entre secciones que las demás
+                // (16): antes eran 4/2 y la sección quedaba pegada.
+                padding: const EdgeInsets.only(top: 16),
+                sliver: SliverToBoxAdapter(
+                  child: mobile
+                      ? _RecentPlaylistsRow(
+                          playlists: recentPlaylists,
+                          activePlaylistId: _activePlaylistId,
+                          isPlaying: _playing,
+                          onOpen: _openPlaylist,
+                        )
+                      : _RecentPlaylistsGrid(
+                          playlists: recentPlaylists,
+                          cols: pCols,
+                          cardExtent: playlistExtent,
+                          activePlaylistId: _activePlaylistId,
+                          isPlaying: _playing,
+                          onOpen: _openPlaylist,
                         ),
-                      )
-                    else
-                      SliverPadding(
-                        padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
-                        sliver: SliverGrid(
-                          gridDelegate:
-                              SliverGridDelegateWithFixedCrossAxisCount(
-                                crossAxisCount: cols,
-                                mainAxisSpacing: 10,
-                                crossAxisSpacing: 10,
-                                childAspectRatio: 1,
-                              ),
-                          delegate: SliverChildBuilderDelegate((context, i) {
-                            final track = _trending[i];
-                            return _RecentCard(
-                              track: track,
-                              onPlay: () => playTrack(context, track),
-                              isCurrent: track.id == _currentTrack?.id,
-                              isPlaying: _playing,
-                            );
-                          }, childCount: _trending.length),
-                        ),
-                      ),
-                  ],
-                  // Albums con canciones de tu biblioteca (DESPUÉS de las
-                  // tendencias): extraídos de los (album, artista) guardados
-                  // en playlists/favoritos y resueltos en YT Music. Máx. 8,
-                  // fila horizontal scrolleable (mismo estilo que la fila de
-                  // playlists recientes). Ambas plataformas.
-                  if (_libraryAlbums.isNotEmpty)
-                    SliverToBoxAdapter(
-                      child: _LibraryAlbumsRow(
-                        albums: _libraryAlbums,
-                        cardSize: mobile ? null : playlistExtent,
-                        onOpen: widget.onOpenAlbum,
-                      ),
-                    ),
-                  // Artistas visitados (DESPUÉS de las playlists recientes,
-                  // mismo estilo de fila horizontal)
-                  if (_visitedArtists.isNotEmpty)
-                    SliverToBoxAdapter(
-                      child: _VisitedArtistsRow(
-                        artists: _visitedArtists,
-                        // Desktop: el MISMO tamaño que las playlists
-                        // recientes (celda × escala). Móvil: tamaño fijo
-                        // (null → 140) como siempre.
-                        cardSize: mobile ? null : playlistExtent,
-                        onOpen: widget.onOpenArtist,
-                      ),
-                    ),
-                  // Espacio inferior: desktop despeja el player flotante.
-                  SliverToBoxAdapter(
-                    child: SizedBox(
-                      height: mobile ? 16 : kPlayerOverlayInset,
+                ),
+              ),
+            // Tendencias semanales (DESPUÉS de las playlists
+            // recientes y ANTES de los álbumes con canciones): charts
+            // de YT Music. MISMO GRID que las recientes (cards 1:1,
+            // mismas columnas y espaciados).
+            if (_trending.isNotEmpty) ...[
+              SliverToBoxAdapter(
+                child: Padding(
+                  // MISMO ritmo de sección: 16 arriba (separación
+                  // entre secciones) + 8 abajo (título → cards).
+                  padding: EdgeInsets.fromLTRB(
+                    mobile ? 16 : 24,
+                    16,
+                    mobile ? 16 : 24,
+                    8,
+                  ),
+                  child: Text(
+                    l10n.trendingTitle,
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
-                ],
-              );
+                ),
+              ),
+              if (mobile)
+                // Móvil: carrusel paginado 3×2 con indicador de puntos
+                // (en vez del grid de 3 columnas con 5 filas).
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                    child: _TrendingPager(
+                      tracks: _trending,
+                      onPlay: (t) => unawaited(playTrack(context, t)),
+                      currentTrackId: _currentTrack?.id,
+                      isPlaying: _playing,
+                    ),
+                  ),
+                )
+              else
+                SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
+                  sliver: SliverGrid(
+                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: cols,
+                      mainAxisSpacing: 10,
+                      crossAxisSpacing: 10,
+                      childAspectRatio: 1,
+                    ),
+                    delegate: SliverChildBuilderDelegate((context, i) {
+                      final track = _trending[i];
+                      return _RecentCard(
+                        track: track,
+                        onPlay: () => playTrack(context, track),
+                        isCurrent: track.id == _currentTrack?.id,
+                        isPlaying: _playing,
+                      );
+                    }, childCount: _trending.length),
+                  ),
+                ),
+            ],
+            // Albums con canciones de tu biblioteca (DESPUÉS de las
+            // tendencias): extraídos de los (album, artista) guardados
+            // en playlists/favoritos y resueltos en YT Music. Máx. 8,
+            // fila horizontal scrolleable (mismo estilo que la fila de
+            // playlists recientes). Ambas plataformas.
+            if (_libraryAlbums.isNotEmpty)
+              SliverToBoxAdapter(
+                child: _LibraryAlbumsRow(
+                  albums: _libraryAlbums,
+                  cardSize: mobile ? null : playlistExtent,
+                  onOpen: widget.onOpenAlbum,
+                ),
+              ),
+            // Artistas visitados (DESPUÉS de las playlists recientes,
+            // mismo estilo de fila horizontal)
+            if (_visitedArtists.isNotEmpty)
+              SliverToBoxAdapter(
+                child: _VisitedArtistsRow(
+                  artists: _visitedArtists,
+                  // Desktop: el MISMO tamaño que las playlists
+                  // recientes (celda × escala). Móvil: tamaño fijo
+                  // (null → 140) como siempre.
+                  cardSize: mobile ? null : playlistExtent,
+                  onOpen: widget.onOpenArtist,
+                ),
+              ),
+            // Espacio inferior: desktop despeja el player flotante.
+            SliverToBoxAdapter(
+              child: SizedBox(
+                height: mobile
+                    ? mobileScrollClearance(context)
+                    : kPlayerOverlayInset,
+              ),
+            ),
+          ],
+        );
 
         // En móvil: el degradado de acento pega arriba del todo, detrás del
         // contenido, y no hay margen despejado con el fondo de la ventana.
         if (mobile) {
           return Stack(
             fit: StackFit.expand,
-            children: [
-              _TopAccentGradient(),
-              scroll,
-            ],
+            children: [_TopAccentGradient(), scroll],
           );
         }
 
@@ -736,10 +741,7 @@ class _HomeViewState extends State<HomeView> {
         // contenido, ocupando ~1/4 del alto del panel y desvaneciéndose.
         final Widget inner = Stack(
           fit: StackFit.expand,
-          children: [
-            _TopAccentGradient(),
-            scroll,
-          ],
+          children: [_TopAccentGradient(), scroll],
         );
 
         return Container(
@@ -770,7 +772,6 @@ class _HomeViewState extends State<HomeView> {
     );
   }
 }
-
 
 /// Tarjeta cuadrada con el artwork completo y título/artista en la esquina
 /// inferior, con un hover que muestra el botón de play (sin animación de
@@ -829,8 +830,7 @@ class _TrendingPagerState extends State<_TrendingPager> {
           builder: (context, constraints) {
             // Cada card es cuadrada: lado = (ancho − gaps) / columnas; el alto
             // del grid es filas·lado + gaps inter-fila.
-            final cardW =
-                (constraints.maxWidth - (_cols - 1) * _gap) / _cols;
+            final cardW = (constraints.maxWidth - (_cols - 1) * _gap) / _cols;
             final gridH = _rows * cardW + (_rows - 1) * _gap;
             return SizedBox(
               height: gridH,
@@ -1006,7 +1006,9 @@ class _RecentCardState extends State<_RecentCard> {
               width: 32,
               height: 4,
               decoration: BoxDecoration(
-                color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.3),
+                color: theme.colorScheme.onSurfaceVariant.withValues(
+                  alpha: 0.3,
+                ),
                 borderRadius: BorderRadius.circular(2),
               ),
             ),
@@ -1130,9 +1132,7 @@ class _RecentCardState extends State<_RecentCard> {
             border: widget.isCurrent
                 ? Border.all(
                     width: 2,
-                    color: accent.withValues(
-                      alpha: _hovered ? 0.9 : 0.7,
-                    ),
+                    color: accent.withValues(alpha: _hovered ? 0.9 : 0.7),
                   )
                 : null,
           ),
@@ -1221,7 +1221,9 @@ class _RecentCardState extends State<_RecentCard> {
     final url = track.thumbnailUrl;
     if (url != null && url.isNotEmpty) {
       final trio = context.read<PaletteCacheStore>().getTrio(url);
-      final accent = trio == null ? null : ArtworkPaletteService.accentFromTrio(trio);
+      final accent = trio == null
+          ? null
+          : ArtworkPaletteService.accentFromTrio(trio);
       if (accent != null) return accent;
     }
     return theme.colorScheme.primary;
@@ -1397,34 +1399,34 @@ class _RecapBanner extends StatelessWidget {
                   size: 22,
                 ),
                 const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w700,
-                        color: theme.colorScheme.onSurface,
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w700,
+                          color: theme.colorScheme.onSurface,
+                        ),
                       ),
-                    ),
-                    Text(
-                      subtitle,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
+                      Text(
+                        subtitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-              Icon(
-                Icons.chevron_right_rounded,
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
+                Icon(
+                  Icons.chevron_right_rounded,
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
               ],
             ),
           ),
@@ -1553,11 +1555,7 @@ class _LibraryAlbumsRow extends StatelessWidget {
   final double? cardSize;
   final ValueChanged<YtmAlbum>? onOpen;
 
-  const _LibraryAlbumsRow({
-    required this.albums,
-    this.cardSize,
-    this.onOpen,
-  });
+  const _LibraryAlbumsRow({required this.albums, this.cardSize, this.onOpen});
 
   @override
   Widget build(BuildContext context) {
@@ -1592,9 +1590,7 @@ class _LibraryAlbumsRow extends StatelessWidget {
               itemBuilder: (context, i) {
                 final album = albums[i];
                 return Padding(
-                  padding: EdgeInsets.only(
-                    right: cardSize == null ? 12 : 10,
-                  ),
+                  padding: EdgeInsets.only(right: cardSize == null ? 12 : 10),
                   child: _LibraryAlbumCard(
                     album: album,
                     size: size,
@@ -1634,9 +1630,10 @@ class _LibraryAlbumCardState extends State<_LibraryAlbumCard> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final album = widget.album;
-    final hasCover = album.thumbnailUrl != null &&
-        album.thumbnailUrl!.isNotEmpty;
-    final accent = context.watch<ThemeController>().accentColor ??
+    final hasCover =
+        album.thumbnailUrl != null && album.thumbnailUrl!.isNotEmpty;
+    final accent =
+        context.watch<ThemeController>().accentColor ??
         theme.colorScheme.primary;
 
     return MouseRegion(
@@ -1669,13 +1666,11 @@ class _LibraryAlbumCardState extends State<_LibraryAlbumCard> {
                                 fit: BoxFit.cover,
                                 cacheWidth: 300,
                                 fallback: Container(
-                                  color:
-                                      theme.colorScheme.surfaceContainerHigh,
+                                  color: theme.colorScheme.surfaceContainerHigh,
                                   child: Icon(
                                     Icons.album_rounded,
                                     size: 40,
-                                    color:
-                                        theme.colorScheme.onSurfaceVariant,
+                                    color: theme.colorScheme.onSurfaceVariant,
                                   ),
                                 ),
                               )
@@ -1807,9 +1802,7 @@ class _VisitedArtistsRow extends StatelessWidget {
                 final a = artists[i];
                 return Padding(
                   // MISMO gap que el grid de recientes (10) en desktop.
-                  padding: EdgeInsets.only(
-                    right: cardSize == null ? 12 : 10,
-                  ),
+                  padding: EdgeInsets.only(right: cardSize == null ? 12 : 10),
                   child: _VisitedArtistCard(
                     artist: a,
                     cardSize: cardSize,
@@ -1859,10 +1852,11 @@ class _VisitedArtistCardState extends State<_VisitedArtistCard> {
     final theme = Theme.of(context);
     final size = widget.cardSize ?? 140.0;
     final artist = widget.artist;
-    final hasCover = artist.thumbnailUrl != null &&
-        artist.thumbnailUrl!.isNotEmpty;
+    final hasCover =
+        artist.thumbnailUrl != null && artist.thumbnailUrl!.isNotEmpty;
     // Hover border uses the app accent (same treatment as the sidebar).
-    final accent = context.watch<ThemeController>().accentColor ??
+    final accent =
+        context.watch<ThemeController>().accentColor ??
         theme.colorScheme.primary;
 
     return MouseRegion(
@@ -1984,7 +1978,8 @@ class _RecentPlaylistsGrid extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final accent = context.watch<ThemeController>().accentColor ??
+    final accent =
+        context.watch<ThemeController>().accentColor ??
         theme.colorScheme.primary;
     if (playlists.isEmpty) return const SizedBox.shrink();
     return Padding(
@@ -2053,7 +2048,8 @@ class _RecentPlaylistsRow extends StatelessWidget {
     if (playlists.isEmpty) return const SizedBox.shrink();
     // Acento propio (watch local): un cambio de acento reconstruye solo esta
     // fila, no todo el HomeView.
-    final accent = context.watch<ThemeController>().accentColor ??
+    final accent =
+        context.watch<ThemeController>().accentColor ??
         theme.colorScheme.primary;
 
     // MISMO inset lateral que las demás secciones en cada plataforma

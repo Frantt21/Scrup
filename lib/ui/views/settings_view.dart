@@ -21,8 +21,10 @@ import '../../services/player_service.dart';
 import '../../services/settings_store.dart';
 import '../locale_controller.dart';
 import '../widgets/downloads_dialog.dart';
-import '../widgets/player_bar.dart' show kPlayerClearance;
+import '../widgets/player_bar.dart'
+    show kPlayerClearance, mobileScrollClearance;
 import '../widgets/scrup_toasts.dart';
+import '../widgets/segmented_pills.dart';
 
 /// Settings screen: a floating glass container (like the playlist detail) with three sections: language (i18n, persisted between sessions), cache (used size / clear), and about.
 enum _SettingsCategory { general, playback, storage, shortcuts, account, about }
@@ -566,7 +568,6 @@ class _SettingsViewState extends State<SettingsView> {
   ) {
     final cs = theme.colorScheme;
     final topInset = MediaQuery.paddingOf(context).top;
-    final bottomInset = MediaQuery.paddingOf(context).bottom.clamp(0.0, 48.0);
     return Material(
       color: Colors.transparent,
       child: Column(
@@ -610,7 +611,7 @@ class _SettingsViewState extends State<SettingsView> {
             child: _buildCategoryScroll(
               theme,
               true,
-              bottomPadding: 24 + 70 + bottomInset,
+              bottomPadding: mobileScrollClearance(context) + 8,
             ),
           ),
         ],
@@ -1254,25 +1255,65 @@ class _SettingsViewState extends State<SettingsView> {
   Widget _buildInterfaceSection(ThemeData theme) {
     final l10n = AppLocalizations.of(context);
     final muted = theme.colorScheme.onSurfaceVariant;
+    final settings = context.read<SettingsStore>();
     return _SectionCard(
       icon: Icons.space_dashboard_rounded,
       title: l10n.interfaceSection,
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Expanded(
-            child: Text(
-              l10n.resetPanelSizesHint,
-              style: theme.textTheme.bodySmall?.copyWith(color: muted),
+          Text(
+            l10n.fullscreenBackdrop,
+            style: theme.textTheme.bodyLarge?.copyWith(
+              color: theme.colorScheme.onSurface,
             ),
           ),
-          const SizedBox(width: 12),
-          OutlinedButton.icon(
-            onPressed: widget.onResetPanelSizes,
-            style: OutlinedButton.styleFrom().copyWith(
-              mouseCursor: WidgetStateProperty.all(SystemMouseCursors.click),
-            ),
-            icon: const Icon(Icons.restart_alt_rounded, size: 18),
-            label: Text(l10n.resetPanelSizes),
+          const SizedBox(height: 4),
+          Text(
+            l10n.fullscreenBackdropHint,
+            style: theme.textTheme.bodySmall?.copyWith(color: muted),
+          ),
+          const SizedBox(height: 10),
+          ValueListenableBuilder<FullscreenBackdropStyle>(
+            valueListenable: settings.fullscreenBackdropStyle,
+            builder: (context, style, _) =>
+                SegmentedPills<FullscreenBackdropStyle>(
+                  selected: style,
+                  onChanged: (value) =>
+                      unawaited(settings.setFullscreenBackdropStyle(value)),
+                  items: [
+                    SegmentedPill(
+                      value: FullscreenBackdropStyle.liquid,
+                      label: l10n.fullscreenBackdropLiquid,
+                    ),
+                    SegmentedPill(
+                      value: FullscreenBackdropStyle.spectrum,
+                      label: l10n.fullscreenBackdropSpectrum,
+                    ),
+                  ],
+                ),
+          ),
+          const SizedBox(height: 18),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  l10n.resetPanelSizesHint,
+                  style: theme.textTheme.bodySmall?.copyWith(color: muted),
+                ),
+              ),
+              const SizedBox(width: 12),
+              OutlinedButton.icon(
+                onPressed: widget.onResetPanelSizes,
+                style: OutlinedButton.styleFrom().copyWith(
+                  mouseCursor: WidgetStateProperty.all(
+                    SystemMouseCursors.click,
+                  ),
+                ),
+                icon: const Icon(Icons.restart_alt_rounded, size: 18),
+                label: Text(l10n.resetPanelSizes),
+              ),
+            ],
           ),
         ],
       ),

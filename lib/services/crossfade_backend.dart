@@ -20,7 +20,7 @@ double fadeInGain(double p) => math.sin(p * math.pi / 2);
 /// EQUAL-POWER (cos/sin) en N pasos, swap de roles al terminar y el
 /// reproductor saliente queda como "incoming" del siguiente
 /// crossfade.
-class CrossfadeBackend implements AudioBackend {
+class CrossfadeBackend implements AudioBackend, AudioSpectrumSource {
   CrossfadeBackend(this._main, AudioBackend Function() incomingFactory)
     : _incoming = incomingFactory() {
     _rebindStreams();
@@ -39,6 +39,32 @@ class CrossfadeBackend implements AudioBackend {
   final _volCtrl = StreamController<double>.broadcast();
 
   List<StreamSubscription> _mirrorSubs = [];
+  StreamSubscription<List<double>>? _specSub;
+  bool _spectrumWanted = false;
+  late final StreamController<List<double>> _spectrumCtrl =
+      StreamController<List<double>>.broadcast(
+        onListen: () {
+          _spectrumWanted = true;
+          _bindSpectrum();
+        },
+        onCancel: () {
+          _spectrumWanted = false;
+          _specSub?.cancel();
+          _specSub = null;
+        },
+      );
+
+  void _bindSpectrum() {
+    _specSub?.cancel();
+    _specSub = null;
+    if (!_spectrumWanted) return;
+    final main = _main;
+    if (main is! AudioSpectrumSource) return;
+    _specSub = (main as AudioSpectrumSource).spectrumStream.listen(
+      _spectrumCtrl.add,
+      onError: (_) {},
+    );
+  }
 
   void _rebindStreams() {
     for (final s in _mirrorSubs) {
@@ -52,6 +78,7 @@ class CrossfadeBackend implements AudioBackend {
       _main.errorStream.listen(_errCtrl.add),
       _main.completedStream.listen(_comCtrl.add),
     ];
+    _bindSpectrum();
   }
 
   @override
@@ -83,6 +110,9 @@ class CrossfadeBackend implements AudioBackend {
 
   @override
   ValueListenable<List<AudioDevice>> get audioDevices => _main.audioDevices;
+
+  @override
+  Stream<List<double>> get spectrumStream => _spectrumCtrl.stream;
 
   // ── Crossfade ─────────────────────────────────────────────────────────
 
@@ -274,6 +304,10 @@ class CrossfadeBackend implements AudioBackend {
     await _errCtrl.close();
     await _comCtrl.close();
     await _volCtrl.close();
+    await _specSub?.cancel();
+    _specSub = null;
+    _spectrumWanted = false;
+    await _spectrumCtrl.close();
     fadeProgress.dispose();
     await _incoming.dispose();
     await _main.dispose();

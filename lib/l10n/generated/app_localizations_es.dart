@@ -1169,4 +1169,24 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get accountNotSignedIn => 'No hay ninguna sesión iniciada.';
+
+  @override
+  String get playlistAccentBackground => 'Fondo con acento';
+
+  @override
+  String get playlistAccentBackgroundHint =>
+      'Tiñe el fondo del detalle con el color de la portada. Desactívalo para dejar el fondo negro y mantener los botones con acento.';
+
+  @override
+  String get fullscreenBackdrop => 'Fondo en pantalla completa';
+
+  @override
+  String get fullscreenBackdropHint =>
+      'Estilo del fondo del reproductor en pantalla completa.';
+
+  @override
+  String get fullscreenBackdropLiquid => 'Líquido';
+
+  @override
+  String get fullscreenBackdropSpectrum => 'Espectro';
 }

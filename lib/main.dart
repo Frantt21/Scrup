@@ -175,6 +175,10 @@ Future<void> main() async {
   try {
     await settings.loadFlatPlaylistHeader();
   } catch (_) {}
+  try {} catch (_) {}
+  try {
+    await settings.loadFullscreenBackdropStyle();
+  } catch (_) {}
 
   runApp(
     ScrupApp(
@@ -203,43 +207,43 @@ Future<void> _restoreSession(
       await player.setVolume(restored.clamp(0.0, 1.0));
       if (restored != volume) await settings.saveVolume(restored);
     }
-  final resume = await settings.loadResumePosition();
-  int positionFor(String trackId) =>
-      resume != null && resume.trackId == trackId ? resume.seconds : 0;
-  final savedQueue = await settings.loadQueue();
-  if (savedQueue != null && savedQueue.isNotEmpty) {
-    final tracks = <Track>[];
-    for (final id in savedQueue) {
-      final t = await db.getCachedTrack(id);
-      if (t != null) tracks.add(t);
-    }
-    if (tracks.isNotEmpty) {
-      final index = (await settings.loadQueueIndex() ?? 0).clamp(
-        0,
-        tracks.length - 1,
-      );
-      // Android warm start: presolve the UP-UPCOMING queue URLs (not the
-      // current track, it may be cached) so python boots into a hot session
-      // BEFORE the user taps play — the first play can hit a ready URL.
-      if (Platform.isAndroid) {
-        unawaited(
-          YtDlpService().preResolveUrls(
-            tracks.skip(index + 1).take(5).map((t) => t.id).toList(),
-          ),
-        );
+    final resume = await settings.loadResumePosition();
+    int positionFor(String trackId) =>
+        resume != null && resume.trackId == trackId ? resume.seconds : 0;
+    final savedQueue = await settings.loadQueue();
+    if (savedQueue != null && savedQueue.isNotEmpty) {
+      final tracks = <Track>[];
+      for (final id in savedQueue) {
+        final t = await db.getCachedTrack(id);
+        if (t != null) tracks.add(t);
       }
-      final playlistId = await settings.loadActivePlaylistId();
-      final original = await settings.loadOriginalQueue();
-      await player.restoreQueue(
-        tracks,
-        startIndex: index,
-        playlistId: playlistId,
-        originalTrackIds: original,
-        positionSeconds: positionFor(tracks[index].id),
-      );
-      return;
+      if (tracks.isNotEmpty) {
+        final index = (await settings.loadQueueIndex() ?? 0).clamp(
+          0,
+          tracks.length - 1,
+        );
+        // Android warm start: presolve the UP-UPCOMING queue URLs (not the
+        // current track, it may be cached) so python boots into a hot session
+        // BEFORE the user taps play — the first play can hit a ready URL.
+        if (Platform.isAndroid) {
+          unawaited(
+            YtDlpService().preResolveUrls(
+              tracks.skip(index + 1).take(5).map((t) => t.id).toList(),
+            ),
+          );
+        }
+        final playlistId = await settings.loadActivePlaylistId();
+        final original = await settings.loadOriginalQueue();
+        await player.restoreQueue(
+          tracks,
+          startIndex: index,
+          playlistId: playlistId,
+          originalTrackIds: original,
+          positionSeconds: positionFor(tracks[index].id),
+        );
+        return;
+      }
     }
-  }
     final lastId = await settings.loadLastTrackId();
     if (lastId == null) return;
     final track = await db.getCachedTrack(lastId);
@@ -355,7 +359,10 @@ class ScrupApp extends StatelessWidget {
               );
             } else {
               // Desktop/flatpak: media_kit (libmpv).
-              rawBackend = CrossfadeBackend(MediaKitBackend(), MediaKitBackend.new);
+              rawBackend = CrossfadeBackend(
+                MediaKitBackend(),
+                MediaKitBackend.new,
+              );
             }
             final player = PlayerService(
               audioBackend: rawBackend,
@@ -388,12 +395,11 @@ class ScrupApp extends StatelessWidget {
               onEnriched: (track) async => db.updateTrackMetadata(track),
               onPlayed: (track) async => db.recordPlay(track),
               // Recap: chunks de tiempo de escucha real (~15s) a ListenSessions.
-              onListenChunk: (trackId, seconds, playlistId) async =>
-                  db.recordListenChunk(trackId, seconds, playlistId: playlistId),
+              onListenChunk: (trackId, seconds, playlistId) async => db
+                  .recordListenChunk(trackId, seconds, playlistId: playlistId),
               onShuffleChanged: (enabled) =>
                   settings.saveShuffleEnabled(enabled),
-              onCrossfadeChanged: (seconds) =>
-                  settings.saveCrossfade(seconds),
+              onCrossfadeChanged: (seconds) => settings.saveCrossfade(seconds),
               onRadioChanged: (enabled) => settings.saveRadioEnabled(enabled),
               onRepeatChanged: (mode) => settings.saveRepeatMode(mode.name),
               onQueueChanged: (snapshot) async {
@@ -511,8 +517,7 @@ class ScrupApp extends StatelessWidget {
                 showPerformanceOverlay: false,
                 locale: localeController.locale,
                 supportedLocales: AppLocalizations.supportedLocales,
-                localizationsDelegates:
-                    AppLocalizations.localizationsDelegates,
+                localizationsDelegates: AppLocalizations.localizationsDelegates,
                 // Duration ZERO on purpose: AnimatedTheme rebuilds the entire dependent tree on EVERY animation frame; at 200ms that was ~12 expensive frames per change. The dynamic tint is preserved (applied at once in a single rebuild) and the smoothness comes from the 350ms surface fades.
                 // (Lesson from forawn_mobile: static chrome + local accents; here the global tint is kept but instant.)
                 themeAnimationDuration: Duration.zero,
@@ -692,7 +697,7 @@ class _LinuxRoundedCornersState extends State<_LinuxRoundedCorners> {
       }
     });
     windowManager.addListener(_listener!);
-      // Sync the real state: some managers ignore the startup maximize (best-effort) and the window may start in windowed mode.
+    // Sync the real state: some managers ignore the startup maximize (best-effort) and the window may start in windowed mode.
     unawaited(_syncMaximized());
   }
 

@@ -1166,6 +1166,26 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get accountNotSignedIn => 'Nenhuma sessão iniciada.';
+
+  @override
+  String get playlistAccentBackground => 'Fundo com cor de destaque';
+
+  @override
+  String get playlistAccentBackgroundHint =>
+      'Colore o fundo do detalhe com a cor da capa. Desative para usar fundo preto e manter os botões com destaque.';
+
+  @override
+  String get fullscreenBackdrop => 'Fundo em tela cheia';
+
+  @override
+  String get fullscreenBackdropHint =>
+      'Estilo do fundo do reprodutor em tela cheia.';
+
+  @override
+  String get fullscreenBackdropLiquid => 'Líquido';
+
+  @override
+  String get fullscreenBackdropSpectrum => 'Espectro';
 }
 
 /// The translations for Portuguese, as used in Brazil (`pt_BR`).
@@ -2104,4 +2124,24 @@ class AppLocalizationsPtBr extends AppLocalizationsPt {
 
   @override
   String get accountNotSignedIn => 'Nenhuma conta conectada.';
+
+  @override
+  String get playlistAccentBackground => 'Fundo com cor de destaque';
+
+  @override
+  String get playlistAccentBackgroundHint =>
+      'Colore o fundo dos detalhes da playlist com a cor da capa. Desative para usar fundo preto e manter os botões com destaque.';
+
+  @override
+  String get fullscreenBackdrop => 'Fundo em tela cheia';
+
+  @override
+  String get fullscreenBackdropHint =>
+      'Estilo do fundo do player em tela cheia.';
+
+  @override
+  String get fullscreenBackdropLiquid => 'Líquido';
+
+  @override
+  String get fullscreenBackdropSpectrum => 'Espectro';
 }

@@ -9,7 +9,8 @@ import '../../l10n/generated/app_localizations.dart';
 import '../../services/auth_service.dart';
 import '../../services/user_sync_service.dart';
 import '../widgets/cover_image.dart';
-import '../widgets/player_bar.dart' show kPlayerClearance;
+import '../widgets/player_bar.dart'
+    show kPlayerClearance, mobileScrollClearance;
 import '../widgets/screen_header.dart';
 import '../widgets/scrup_toasts.dart';
 
@@ -403,6 +404,10 @@ class _UserViewState extends State<UserView> {
               ],
             ),
           ),
+          if (mobile)
+            SliverToBoxAdapter(
+              child: SizedBox(height: mobileScrollClearance(context)),
+            ),
         ],
       ),
     );
@@ -519,8 +524,11 @@ class _UserViewState extends State<UserView> {
             }, childCount: _playlists.length),
           ),
         ),
-      if (!mobile)
-        const SliverToBoxAdapter(child: SizedBox(height: kPlayerClearance)),
+      SliverToBoxAdapter(
+        child: SizedBox(
+          height: mobile ? mobileScrollClearance(context) : kPlayerClearance,
+        ),
+      ),
     ];
 
     return Material(
@@ -711,6 +719,10 @@ class _UserViewState extends State<UserView> {
               ],
             ),
           ),
+          if (mobile)
+            SliverToBoxAdapter(
+              child: SizedBox(height: mobileScrollClearance(context)),
+            ),
         ],
       ),
     );

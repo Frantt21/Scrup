@@ -328,5 +328,11 @@
   "settingsShortcuts": "ショートカット",
   "settingsAccount": "アカウント",
   "signOutHint": "このデバイスからログアウトします。",
-  "accountNotSignedIn": "ログインしているアカウントはありません。"
+  "accountNotSignedIn": "ログインしているアカウントはありません。",
+  "playlistAccentBackground": "アクセント背景",
+  "playlistAccentBackgroundHint": "プレイリスト詳細の背景をジャケットの色で着色します。オフにすると背景が黒くなり、ボタンのアクセント色は維持されます。",
+  "fullscreenBackdrop": "フルスクリーン背景",
+  "fullscreenBackdropHint": "フルスクリーンプレイヤーの背景スタイル。",
+  "fullscreenBackdropLiquid": "リキッド",
+  "fullscreenBackdropSpectrum": "スペクトラム"
 }

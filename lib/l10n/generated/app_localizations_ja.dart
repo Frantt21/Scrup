@@ -1149,4 +1149,23 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get accountNotSignedIn => 'ログインしているアカウントはありません。';
+
+  @override
+  String get playlistAccentBackground => 'アクセント背景';
+
+  @override
+  String get playlistAccentBackgroundHint =>
+      'プレイリスト詳細の背景をジャケットの色で着色します。オフにすると背景が黒くなり、ボタンのアクセント色は維持されます。';
+
+  @override
+  String get fullscreenBackdrop => 'フルスクリーン背景';
+
+  @override
+  String get fullscreenBackdropHint => 'フルスクリーンプレイヤーの背景スタイル。';
+
+  @override
+  String get fullscreenBackdropLiquid => 'リキッド';
+
+  @override
+  String get fullscreenBackdropSpectrum => 'スペクトラム';
 }

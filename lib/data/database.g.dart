@@ -924,6 +924,21 @@ class $PlaylistsTable extends Playlists
     type: DriftSqlType.dateTime,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _accentBackgroundMeta = const VerificationMeta(
+    'accentBackground',
+  );
+  @override
+  late final GeneratedColumn<bool> accentBackground = GeneratedColumn<bool>(
+    'accent_background',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("accent_background" IN (0, 1))',
+    ),
+    defaultValue: const Constant(true),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -933,6 +948,7 @@ class $PlaylistsTable extends Playlists
     description,
     isFavorites,
     lastPlayedAt,
+    accentBackground,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -996,6 +1012,15 @@ class $PlaylistsTable extends Playlists
         ),
       );
     }
+    if (data.containsKey('accent_background')) {
+      context.handle(
+        _accentBackgroundMeta,
+        accentBackground.isAcceptableOrUnknown(
+          data['accent_background']!,
+          _accentBackgroundMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -1033,6 +1058,10 @@ class $PlaylistsTable extends Playlists
         DriftSqlType.dateTime,
         data['${effectivePrefix}last_played_at'],
       ),
+      accentBackground: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}accent_background'],
+      )!,
     );
   }
 
@@ -1058,6 +1087,10 @@ class PlaylistRow extends DataClass implements Insertable<PlaylistRow> {
 
   /// Última reproducción de la playlist (home "recientes").
   final DateTime? lastPlayedAt;
+
+  /// Fondo del detalle teñido con el acento de la portada (Android). Por
+  /// playlist; desactivado usa negro manteniendo botones con acento.
+  final bool accentBackground;
   const PlaylistRow({
     required this.id,
     required this.name,
@@ -1066,6 +1099,7 @@ class PlaylistRow extends DataClass implements Insertable<PlaylistRow> {
     this.description,
     required this.isFavorites,
     this.lastPlayedAt,
+    required this.accentBackground,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -1083,6 +1117,7 @@ class PlaylistRow extends DataClass implements Insertable<PlaylistRow> {
     if (!nullToAbsent || lastPlayedAt != null) {
       map['last_played_at'] = Variable<DateTime>(lastPlayedAt);
     }
+    map['accent_background'] = Variable<bool>(accentBackground);
     return map;
   }
 
@@ -1101,6 +1136,7 @@ class PlaylistRow extends DataClass implements Insertable<PlaylistRow> {
       lastPlayedAt: lastPlayedAt == null && nullToAbsent
           ? const Value.absent()
           : Value(lastPlayedAt),
+      accentBackground: Value(accentBackground),
     );
   }
 
@@ -1117,6 +1153,7 @@ class PlaylistRow extends DataClass implements Insertable<PlaylistRow> {
       description: serializer.fromJson<String?>(json['description']),
       isFavorites: serializer.fromJson<bool>(json['isFavorites']),
       lastPlayedAt: serializer.fromJson<DateTime?>(json['lastPlayedAt']),
+      accentBackground: serializer.fromJson<bool>(json['accentBackground']),
     );
   }
   @override
@@ -1130,6 +1167,7 @@ class PlaylistRow extends DataClass implements Insertable<PlaylistRow> {
       'description': serializer.toJson<String?>(description),
       'isFavorites': serializer.toJson<bool>(isFavorites),
       'lastPlayedAt': serializer.toJson<DateTime?>(lastPlayedAt),
+      'accentBackground': serializer.toJson<bool>(accentBackground),
     };
   }
 
@@ -1141,6 +1179,7 @@ class PlaylistRow extends DataClass implements Insertable<PlaylistRow> {
     Value<String?> description = const Value.absent(),
     bool? isFavorites,
     Value<DateTime?> lastPlayedAt = const Value.absent(),
+    bool? accentBackground,
   }) => PlaylistRow(
     id: id ?? this.id,
     name: name ?? this.name,
@@ -1149,6 +1188,7 @@ class PlaylistRow extends DataClass implements Insertable<PlaylistRow> {
     description: description.present ? description.value : this.description,
     isFavorites: isFavorites ?? this.isFavorites,
     lastPlayedAt: lastPlayedAt.present ? lastPlayedAt.value : this.lastPlayedAt,
+    accentBackground: accentBackground ?? this.accentBackground,
   );
   PlaylistRow copyWithCompanion(PlaylistsCompanion data) {
     return PlaylistRow(
@@ -1165,6 +1205,9 @@ class PlaylistRow extends DataClass implements Insertable<PlaylistRow> {
       lastPlayedAt: data.lastPlayedAt.present
           ? data.lastPlayedAt.value
           : this.lastPlayedAt,
+      accentBackground: data.accentBackground.present
+          ? data.accentBackground.value
+          : this.accentBackground,
     );
   }
 
@@ -1177,7 +1220,8 @@ class PlaylistRow extends DataClass implements Insertable<PlaylistRow> {
           ..write('coverUrl: $coverUrl, ')
           ..write('description: $description, ')
           ..write('isFavorites: $isFavorites, ')
-          ..write('lastPlayedAt: $lastPlayedAt')
+          ..write('lastPlayedAt: $lastPlayedAt, ')
+          ..write('accentBackground: $accentBackground')
           ..write(')'))
         .toString();
   }
@@ -1191,6 +1235,7 @@ class PlaylistRow extends DataClass implements Insertable<PlaylistRow> {
     description,
     isFavorites,
     lastPlayedAt,
+    accentBackground,
   );
   @override
   bool operator ==(Object other) =>
@@ -1202,7 +1247,8 @@ class PlaylistRow extends DataClass implements Insertable<PlaylistRow> {
           other.coverUrl == this.coverUrl &&
           other.description == this.description &&
           other.isFavorites == this.isFavorites &&
-          other.lastPlayedAt == this.lastPlayedAt);
+          other.lastPlayedAt == this.lastPlayedAt &&
+          other.accentBackground == this.accentBackground);
 }
 
 class PlaylistsCompanion extends UpdateCompanion<PlaylistRow> {
@@ -1213,6 +1259,7 @@ class PlaylistsCompanion extends UpdateCompanion<PlaylistRow> {
   final Value<String?> description;
   final Value<bool> isFavorites;
   final Value<DateTime?> lastPlayedAt;
+  final Value<bool> accentBackground;
   const PlaylistsCompanion({
     this.id = const Value.absent(),
     this.name = const Value.absent(),
@@ -1221,6 +1268,7 @@ class PlaylistsCompanion extends UpdateCompanion<PlaylistRow> {
     this.description = const Value.absent(),
     this.isFavorites = const Value.absent(),
     this.lastPlayedAt = const Value.absent(),
+    this.accentBackground = const Value.absent(),
   });
   PlaylistsCompanion.insert({
     this.id = const Value.absent(),
@@ -1230,6 +1278,7 @@ class PlaylistsCompanion extends UpdateCompanion<PlaylistRow> {
     this.description = const Value.absent(),
     this.isFavorites = const Value.absent(),
     this.lastPlayedAt = const Value.absent(),
+    this.accentBackground = const Value.absent(),
   }) : name = Value(name);
   static Insertable<PlaylistRow> custom({
     Expression<int>? id,
@@ -1239,6 +1288,7 @@ class PlaylistsCompanion extends UpdateCompanion<PlaylistRow> {
     Expression<String>? description,
     Expression<bool>? isFavorites,
     Expression<DateTime>? lastPlayedAt,
+    Expression<bool>? accentBackground,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
@@ -1248,6 +1298,7 @@ class PlaylistsCompanion extends UpdateCompanion<PlaylistRow> {
       if (description != null) 'description': description,
       if (isFavorites != null) 'is_favorites': isFavorites,
       if (lastPlayedAt != null) 'last_played_at': lastPlayedAt,
+      if (accentBackground != null) 'accent_background': accentBackground,
     });
   }
 
@@ -1259,6 +1310,7 @@ class PlaylistsCompanion extends UpdateCompanion<PlaylistRow> {
     Value<String?>? description,
     Value<bool>? isFavorites,
     Value<DateTime?>? lastPlayedAt,
+    Value<bool>? accentBackground,
   }) {
     return PlaylistsCompanion(
       id: id ?? this.id,
@@ -1268,6 +1320,7 @@ class PlaylistsCompanion extends UpdateCompanion<PlaylistRow> {
       description: description ?? this.description,
       isFavorites: isFavorites ?? this.isFavorites,
       lastPlayedAt: lastPlayedAt ?? this.lastPlayedAt,
+      accentBackground: accentBackground ?? this.accentBackground,
     );
   }
 
@@ -1295,6 +1348,9 @@ class PlaylistsCompanion extends UpdateCompanion<PlaylistRow> {
     if (lastPlayedAt.present) {
       map['last_played_at'] = Variable<DateTime>(lastPlayedAt.value);
     }
+    if (accentBackground.present) {
+      map['accent_background'] = Variable<bool>(accentBackground.value);
+    }
     return map;
   }
 
@@ -1307,7 +1363,8 @@ class PlaylistsCompanion extends UpdateCompanion<PlaylistRow> {
           ..write('coverUrl: $coverUrl, ')
           ..write('description: $description, ')
           ..write('isFavorites: $isFavorites, ')
-          ..write('lastPlayedAt: $lastPlayedAt')
+          ..write('lastPlayedAt: $lastPlayedAt, ')
+          ..write('accentBackground: $accentBackground')
           ..write(')'))
         .toString();
   }
@@ -4941,6 +4998,7 @@ typedef $$PlaylistsTableCreateCompanionBuilder =
       Value<String?> description,
       Value<bool> isFavorites,
       Value<DateTime?> lastPlayedAt,
+      Value<bool> accentBackground,
     });
 typedef $$PlaylistsTableUpdateCompanionBuilder =
     PlaylistsCompanion Function({
@@ -4951,6 +5009,7 @@ typedef $$PlaylistsTableUpdateCompanionBuilder =
       Value<String?> description,
       Value<bool> isFavorites,
       Value<DateTime?> lastPlayedAt,
+      Value<bool> accentBackground,
     });
 
 final class $$PlaylistsTableReferences
@@ -5017,6 +5076,11 @@ class $$PlaylistsTableFilterComposer
 
   ColumnFilters<DateTime> get lastPlayedAt => $composableBuilder(
     column: $table.lastPlayedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get accentBackground => $composableBuilder(
+    column: $table.accentBackground,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -5089,6 +5153,11 @@ class $$PlaylistsTableOrderingComposer
     column: $table.lastPlayedAt,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<bool> get accentBackground => $composableBuilder(
+    column: $table.accentBackground,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$PlaylistsTableAnnotationComposer
@@ -5124,6 +5193,11 @@ class $$PlaylistsTableAnnotationComposer
 
   GeneratedColumn<DateTime> get lastPlayedAt => $composableBuilder(
     column: $table.lastPlayedAt,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get accentBackground => $composableBuilder(
+    column: $table.accentBackground,
     builder: (column) => column,
   );
 
@@ -5188,6 +5262,7 @@ class $$PlaylistsTableTableManager
                 Value<String?> description = const Value.absent(),
                 Value<bool> isFavorites = const Value.absent(),
                 Value<DateTime?> lastPlayedAt = const Value.absent(),
+                Value<bool> accentBackground = const Value.absent(),
               }) => PlaylistsCompanion(
                 id: id,
                 name: name,
@@ -5196,6 +5271,7 @@ class $$PlaylistsTableTableManager
                 description: description,
                 isFavorites: isFavorites,
                 lastPlayedAt: lastPlayedAt,
+                accentBackground: accentBackground,
               ),
           createCompanionCallback:
               ({
@@ -5206,6 +5282,7 @@ class $$PlaylistsTableTableManager
                 Value<String?> description = const Value.absent(),
                 Value<bool> isFavorites = const Value.absent(),
                 Value<DateTime?> lastPlayedAt = const Value.absent(),
+                Value<bool> accentBackground = const Value.absent(),
               }) => PlaylistsCompanion.insert(
                 id: id,
                 name: name,
@@ -5214,6 +5291,7 @@ class $$PlaylistsTableTableManager
                 description: description,
                 isFavorites: isFavorites,
                 lastPlayedAt: lastPlayedAt,
+                accentBackground: accentBackground,
               ),
           withReferenceMapper: (p0) => p0
               .map(

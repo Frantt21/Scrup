@@ -106,6 +106,7 @@ class _AppShellState extends State<AppShell> {
   bool _fullscreen = false;
   bool _showFsOverlay = false;
   final GlobalKey _fsLyricsKey = GlobalKey();
+  final GlobalKey _fsOverlayLyricsKey = GlobalKey();
 
   void _onBinaryDownloadStatus() {
     final status = Binaries.downloadStatus.value;
@@ -874,8 +875,7 @@ class _AppShellState extends State<AppShell> {
     // controles de navegación del sistema (nunca debajo de ellos).
     // Altura REAL de la fila flotante (píldora de 56 + márgenes + inset):
     // anclaje del mini-player para quedar pegado justo encima del nav.
-    final double navRowH =
-        70 + MediaQuery.paddingOf(context).bottom.clamp(0.0, 48.0);
+    final double navRowH = mobileNavBarHeight(context);
 
     // `PrimaryScrollController.none` rompe la herencia del controller primario
     // que `ModalRoute` inyecta para TODA la ruta: sin esto, todas las listas
@@ -1055,12 +1055,24 @@ class _AppShellState extends State<AppShell> {
                   child: SafeArea(
                     child: FullscreenPlayerView(
                       active: _fullscreen,
-                      lyricsPanel: TickerMode(
-                        enabled: true,
-                        // Embebido: sin margen/sombra/fondo � las letras flotan
-                        // sobre las olas del fondo fullscreen.
-                        child: LyricsView(key: _fsLyricsKey, embedded: true),
-                      ),
+                      lyricsPanel:
+                          ValueListenableBuilder<FullscreenBackdropStyle>(
+                            valueListenable: context
+                                .read<SettingsStore>()
+                                .fullscreenBackdropStyle,
+                            builder: (context, style, _) => TickerMode(
+                              enabled: true,
+                              // Embebido: sin margen/sombra/fondo — las letras
+                              // flotan sobre el fondo fullscreen. En espectro el
+                              // fondo es negro puro y las letras van en blanco.
+                              child: LyricsView(
+                                key: _fsOverlayLyricsKey,
+                                embedded: true,
+                                forceWhiteLyrics:
+                                    style == FullscreenBackdropStyle.spectrum,
+                              ),
+                            ),
+                          ),
                       onRequestClose: () => unawaited(_setFullscreen(false)),
                       onExited: () => setState(() => _showFsOverlay = false),
                     ),

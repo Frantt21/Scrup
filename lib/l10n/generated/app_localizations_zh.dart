@@ -1147,4 +1147,23 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get accountNotSignedIn => '当前未登录任何账户。';
+
+  @override
+  String get playlistAccentBackground => '强调色背景';
+
+  @override
+  String get playlistAccentBackgroundHint =>
+      '用封面颜色为播放列表详情背景着色。关闭后将使用黑色背景，同时保留按钮的强调色。';
+
+  @override
+  String get fullscreenBackdrop => '全屏背景';
+
+  @override
+  String get fullscreenBackdropHint => '全屏播放器的背景样式。';
+
+  @override
+  String get fullscreenBackdropLiquid => '液体';
+
+  @override
+  String get fullscreenBackdropSpectrum => '频谱';
 }

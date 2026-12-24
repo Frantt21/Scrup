@@ -47,7 +47,14 @@ class Playlists extends Table {
 
   /// Última reproducción de la playlist (home "recientes").
   DateTimeColumn get lastPlayedAt => dateTime().nullable()();
-}  /// Cached lyrics for a song (synced LRC).
+
+  /// Fondo del detalle teñido con el acento de la portada (Android). Por
+  /// playlist; desactivado usa negro manteniendo botones con acento.
+  BoolColumn get accentBackground =>
+      boolean().withDefault(const Constant(true))();
+}
+
+/// Cached lyrics for a song (synced LRC).
 @DataClassName('LyricsRow')
 class Lyrics extends Table {
   TextColumn get id => text()(); // normalized title_artist
@@ -111,7 +118,8 @@ class CachedTracks extends Table {
   TextColumn get artist => text().withDefault(const Constant(''))();
   TextColumn get thumbnailUrl => text().nullable()();
   IntColumn get sizeBytes => integer().withDefault(const Constant(0))();
-  DateTimeColumn get downloadedAt => dateTime().withDefault(currentDateAndTime)();
+  DateTimeColumn get downloadedAt =>
+      dateTime().withDefault(currentDateAndTime)();
   DateTimeColumn get deletedAt => dateTime().nullable()();
 
   @override
@@ -153,4 +161,3 @@ class SavedAlbums extends Table {
   @override
   Set<Column> get primaryKey => {id};
 }
-

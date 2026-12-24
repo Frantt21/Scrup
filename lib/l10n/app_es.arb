@@ -547,5 +547,11 @@
   "settingsShortcuts": "Atajos",
   "settingsAccount": "Cuenta",
   "signOutHint": "Cierra tu sesión en este dispositivo.",
-  "accountNotSignedIn": "No hay ninguna sesión iniciada."
+  "accountNotSignedIn": "No hay ninguna sesión iniciada.",
+  "playlistAccentBackground": "Fondo con acento",
+  "playlistAccentBackgroundHint": "Tiñe el fondo del detalle con el color de la portada. Desactívalo para dejar el fondo negro y mantener los botones con acento.",
+  "fullscreenBackdrop": "Fondo en pantalla completa",
+  "fullscreenBackdropHint": "Estilo del fondo del reproductor en pantalla completa.",
+  "fullscreenBackdropLiquid": "Líquido",
+  "fullscreenBackdropSpectrum": "Espectro"
 }

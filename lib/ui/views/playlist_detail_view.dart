@@ -25,7 +25,8 @@ import '../widgets/cover_image.dart';
 import '../widgets/edit_metadata_dialog.dart';
 import '../widgets/edit_playlist_dialog.dart';
 import '../widgets/now_playing_bars.dart';
-import '../widgets/player_bar.dart' show kPlayerClearance;
+import '../widgets/player_bar.dart'
+    show kPlayerClearance, mobileScrollClearance;
 import '../widgets/scrup_toasts.dart';
 import '../widgets/track_tile.dart';
 
@@ -428,7 +429,7 @@ class _PlaylistDetailViewState extends State<PlaylistDetailView>
         widget.playlist.id,
         [for (final t in updated) t.id],
       );
-  } catch (_) {}
+    } catch (_) {}
   }
 
   Future<void> _showTrackMenu(Track track, Offset position) async {
@@ -590,13 +591,14 @@ class _PlaylistDetailViewState extends State<PlaylistDetailView>
     AppLocalizations l10n,
     Playlist playlist,
     int count,
-    String? currentId,
-  ) {
+    String? currentId, {
+    bool useAccentBackground = true,
+  }) {
     // Fondo del mismo color que el panel de desktop: lerp del ambiente con
     // surface (0.30), no el acento crudo — así las vistas se ven iguales.
-    final Color bgColor;
+    final Color accentBgColor;
     if (_ambientColor != null) {
-      bgColor =
+      accentBgColor =
           Color.lerp(
             theme.colorScheme.surfaceContainerHighest,
             _ambientColor!,
@@ -604,8 +606,9 @@ class _PlaylistDetailViewState extends State<PlaylistDetailView>
           ) ??
           theme.colorScheme.surface;
     } else {
-      bgColor = theme.colorScheme.surface;
+      accentBgColor = theme.colorScheme.surface;
     }
+    final bgColor = useAccentBackground ? accentBgColor : Colors.black;
     final coverUrl = playlist.coverUrl;
 
     final playlistColor = _ambientColor;
@@ -614,14 +617,11 @@ class _PlaylistDetailViewState extends State<PlaylistDetailView>
     // botones y lista) comparte un único color derivado del acento, para que
     // NO haya costura entre el contenedor del artwork y el contenido.
     final bool flat = _flatHeader;
-    final Color flatColor = playlistColor == null
-        ? bgColor
-        : (Color.lerp(
-                theme.colorScheme.surface,
-                playlistColor,
-                0.55,
-              ) ??
-            bgColor);
+    final Color accentFlatColor = playlistColor == null
+        ? accentBgColor
+        : (Color.lerp(theme.colorScheme.surface, playlistColor, 0.55) ??
+              accentBgColor);
+    final flatColor = useAccentBackground ? accentFlatColor : Colors.black;
 
     // Alto del header expandido (compartido por la appbar y el umbral del
     // título de scroll).
@@ -685,65 +685,65 @@ class _PlaylistDetailViewState extends State<PlaylistDetailView>
                 return false;
               },
               child: CustomScrollView(
-              physics: const CappedBouncingScrollPhysics(
-                parent: AlwaysScrollableScrollPhysics(),
-              ),
-              slivers: [
-                // Full-width cover image header with gradient overlay
-                SliverAppBar(
-                  // En flat (acento plano) el header es más compacto: solo el
-                  // alto necesario para la portada 1:1, evitando el enorme
-                  // hueco vacío antes del título.
-                  expandedHeight: expandedH,
-                  pinned: false,
-                  floating: false,
-                  snap: false,
-                  stretch: true,
-                  stretchTriggerOffset: 60,
-                  backgroundColor: Colors.transparent,
-                  elevation: 0,
-                  automaticallyImplyLeading: false,
-                  flexibleSpace: FlexibleSpaceBar(
-                    collapseMode: CollapseMode.pin,
-                    stretchModes: const [
-                      StretchMode.zoomBackground,
-                      StretchMode.blurBackground,
-                    ],
-                    background: Stack(
-                      fit: StackFit.expand,
-                      children: _flatHeader
-                          ? [
-                              // Estilo 2 (acento plano + portada 1:1)
-                              ColoredBox(
-                                color: flatColor,
-                              ),
-                              if (coverUrl != null && coverUrl.isNotEmpty)
-                                Padding(
-                                  // Más margen superior: el toolbar flotante y
-                                  // la barra de estado dejan la portada muy
-                                  // pegada al tope en modo flat.
-                                  padding: const EdgeInsets.only(top: 110),
-                                  child: Center(
-                                    child: FractionallySizedBox(
-                                      widthFactor: 0.6,
-                                      alignment: Alignment.topCenter,
-                                      child: AspectRatio(
-                                        aspectRatio: 1,
-                                        child: ClipRRect(
-                                          borderRadius:
-                                              BorderRadius.circular(18),
-                                          child: CoverImage(
-                                            key: ValueKey(
-                                              'cover_${coverUrl}_$_coverVersion',
+                physics: const CappedBouncingScrollPhysics(
+                  parent: AlwaysScrollableScrollPhysics(),
+                ),
+                slivers: [
+                  // Full-width cover image header with gradient overlay
+                  SliverAppBar(
+                    // En flat (acento plano) el header es más compacto: solo el
+                    // alto necesario para la portada 1:1, evitando el enorme
+                    // hueco vacío antes del título.
+                    expandedHeight: expandedH,
+                    pinned: false,
+                    floating: false,
+                    snap: false,
+                    stretch: true,
+                    stretchTriggerOffset: 60,
+                    backgroundColor: Colors.transparent,
+                    elevation: 0,
+                    automaticallyImplyLeading: false,
+                    flexibleSpace: FlexibleSpaceBar(
+                      collapseMode: CollapseMode.pin,
+                      stretchModes: const [
+                        StretchMode.zoomBackground,
+                        StretchMode.blurBackground,
+                      ],
+                      background: Stack(
+                        fit: StackFit.expand,
+                        children: _flatHeader
+                            ? [
+                                // Estilo 2 (acento plano + portada 1:1)
+                                ColoredBox(color: flatColor),
+                                if (coverUrl != null && coverUrl.isNotEmpty)
+                                  Padding(
+                                    // Más margen superior: el toolbar flotante y
+                                    // la barra de estado dejan la portada muy
+                                    // pegada al tope en modo flat.
+                                    padding: const EdgeInsets.only(top: 110),
+                                    child: Center(
+                                      child: FractionallySizedBox(
+                                        widthFactor: 0.6,
+                                        alignment: Alignment.topCenter,
+                                        child: AspectRatio(
+                                          aspectRatio: 1,
+                                          child: ClipRRect(
+                                            borderRadius: BorderRadius.circular(
+                                              18,
                                             ),
-                                            source: coverUrl,
-                                            fit: BoxFit.cover,
-                                            fallback: Container(
-                                              color: Colors.black26,
-                                              child: const Center(
-                                                child: Icon(
-                                                  Icons.queue_music_rounded,
-                                                  size: 80,
+                                            child: CoverImage(
+                                              key: ValueKey(
+                                                'cover_${coverUrl}_$_coverVersion',
+                                              ),
+                                              source: coverUrl,
+                                              fit: BoxFit.cover,
+                                              fallback: Container(
+                                                color: Colors.black26,
+                                                child: const Center(
+                                                  child: Icon(
+                                                    Icons.queue_music_rounded,
+                                                    size: 80,
+                                                  ),
                                                 ),
                                               ),
                                             ),
@@ -751,26 +751,36 @@ class _PlaylistDetailViewState extends State<PlaylistDetailView>
                                         ),
                                       ),
                                     ),
+                                  )
+                                else
+                                  const Center(
+                                    child: Icon(
+                                      Icons.queue_music_rounded,
+                                      size: 120,
+                                    ),
                                   ),
-                                )
-                              else
-                                const Center(
-                                  child: Icon(
-                                    Icons.queue_music_rounded,
-                                    size: 120,
-                                  ),
-                                ),
-                            ]
-                          : [
-                              // Estilo 1 (portada full-bleed + degradado)
-                              if (coverUrl != null && coverUrl.isNotEmpty)
-                                CoverImage(
-                                  key: ValueKey(
-                                    'cover_${coverUrl}_$_coverVersion',
-                                  ),
-                                  source: coverUrl,
-                                  fit: BoxFit.cover,
-                                  fallback: Container(
+                              ]
+                            : [
+                                // Estilo 1 (portada full-bleed + degradado)
+                                if (coverUrl != null && coverUrl.isNotEmpty)
+                                  CoverImage(
+                                    key: ValueKey(
+                                      'cover_${coverUrl}_$_coverVersion',
+                                    ),
+                                    source: coverUrl,
+                                    fit: BoxFit.cover,
+                                    fallback: Container(
+                                      color: bgColor,
+                                      child: const Center(
+                                        child: Icon(
+                                          Icons.queue_music_rounded,
+                                          size: 120,
+                                        ),
+                                      ),
+                                    ),
+                                  )
+                                else
+                                  Container(
                                     color: bgColor,
                                     child: const Center(
                                       child: Icon(
@@ -779,264 +789,257 @@ class _PlaylistDetailViewState extends State<PlaylistDetailView>
                                       ),
                                     ),
                                   ),
-                                )
-                              else
-                                Container(
-                                  color: bgColor,
-                                  child: const Center(
-                                    child: Icon(
-                                      Icons.queue_music_rounded,
-                                      size: 120,
+                                DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    gradient: LinearGradient(
+                                      begin: Alignment.topCenter,
+                                      end: Alignment.bottomCenter,
+                                      colors: [
+                                        Colors.black.withValues(alpha: 0.2),
+                                        Colors.transparent,
+                                        bgColor.withValues(alpha: 0.75),
+                                        bgColor,
+                                      ],
+                                      stops: const [0.0, 0.38, 0.78, 1.0],
                                     ),
                                   ),
                                 ),
-                              DecoratedBox(
-                                decoration: BoxDecoration(
-                                  gradient: LinearGradient(
-                                    begin: Alignment.topCenter,
-                                    end: Alignment.bottomCenter,
-                                    colors: [
-                                      Colors.black.withValues(alpha: 0.2),
-                                      Colors.transparent,
-                                      bgColor.withValues(alpha: 0.75),
-                                      bgColor,
-                                    ],
-                                    stops: const [0.0, 0.38, 0.78, 1.0],
-                                  ),
-                                ),
-                              ),
-                            ],
+                              ],
+                      ),
                     ),
                   ),
-                ),
-                // Playlist info + action buttons
-                SliverToBoxAdapter(
-                  child: Container(
-                    color: flat ? flatColor : bgColor,
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(24, 8, 24, 16),
-                      child: Column(
-                        children: [
-                          Text(
-                            playlist.name,
-                            style: theme.textTheme.headlineSmall?.copyWith(
-                              fontWeight: FontWeight.w800,
-                            ),
-                            textAlign: TextAlign.center,
-                          ),
-                          if (playlist.description != null &&
-                              playlist.description!.isNotEmpty) ...[
-                            const SizedBox(height: 4),
+                  // Playlist info + action buttons
+                  SliverToBoxAdapter(
+                    child: Container(
+                      color: flat ? flatColor : bgColor,
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(24, 8, 24, 16),
+                        child: Column(
+                          children: [
                             Text(
-                              playlist.description!,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.bodyMedium?.copyWith(
+                              playlist.name,
+                              style: theme.textTheme.headlineSmall?.copyWith(
+                                fontWeight: FontWeight.w800,
+                              ),
+                              textAlign: TextAlign.center,
+                            ),
+                            if (playlist.description != null &&
+                                playlist.description!.isNotEmpty) ...[
+                              const SizedBox(height: 4),
+                              Text(
+                                playlist.description!,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.bodyMedium?.copyWith(
+                                  color: theme.colorScheme.onSurfaceVariant,
+                                ),
+                                textAlign: TextAlign.center,
+                              ),
+                            ],
+                            const SizedBox(height: 4),
+                            // Placeholder con el MISMO estilo mientras llegan las
+                            // pistas: evita el flash 0 canciones → real.
+                            Text(
+                              _tracksLoaded ? _countAndDuration : '—',
+                              style: theme.textTheme.bodySmall?.copyWith(
                                 color: theme.colorScheme.onSurfaceVariant,
                               ),
                               textAlign: TextAlign.center,
                             ),
-                          ],
-                          const SizedBox(height: 4),
-                          // Placeholder con el MISMO estilo mientras llegan las
-                          // pistas: evita el flash 0 canciones → real.
-                          Text(
-                            _tracksLoaded
-                                ? _countAndDuration
-                                : '—',
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: theme.colorScheme.onSurfaceVariant,
-                            ),
-                            textAlign: TextAlign.center,
-                          ),
-                          const SizedBox(height: 16),
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              FilledButton.icon(
-                                onPressed: !_tracksLoaded || count == 0
-                                    ? null
-                                    : _playAll,
-                                // Colores FIJOS también en disabled: sin
-                                // esto el botón nace con el estilo M3 de
-                                // deshabilitado (gris pálido) y el frame
-                                // siguiente pasa al real (flash desactivado
-                                // → activo al entrar al screen).
-                                style: FilledButton.styleFrom(
-                                  disabledBackgroundColor:
+                            const SizedBox(height: 16),
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                FilledButton.icon(
+                                  onPressed: !_tracksLoaded || count == 0
+                                      ? null
+                                      : _playAll,
+                                  // Colores FIJOS también en disabled: sin
+                                  // esto el botón nace con el estilo M3 de
+                                  // deshabilitado (gris pálido) y el frame
+                                  // siguiente pasa al real (flash desactivado
+                                  // → activo al entrar al screen).
+                                  style: FilledButton.styleFrom(
+                                    disabledBackgroundColor:
+                                        _ambientColor ?? kDefaultAccent,
+                                    disabledForegroundColor: _onAccent(
                                       _ambientColor ?? kDefaultAccent,
-                                  disabledForegroundColor: _onAccent(
-                                    _ambientColor ?? kDefaultAccent,
-                                  ).withValues(alpha: 0.6),
-                                  backgroundColor:
+                                    ).withValues(alpha: 0.6),
+                                    backgroundColor:
+                                        _ambientColor ?? kDefaultAccent,
+                                    foregroundColor: _onAccent(
                                       _ambientColor ?? kDefaultAccent,
-                                  foregroundColor: _onAccent(
-                                    _ambientColor ?? kDefaultAccent,
+                                    ),
+                                    minimumSize: const Size(0, 44),
                                   ),
-                                  minimumSize: const Size(0, 44),
+                                  icon: const Icon(Icons.play_arrow_rounded),
+                                  label: Text(l10n.play),
                                 ),
-                                icon: const Icon(Icons.play_arrow_rounded),
-                                label: Text(l10n.play),
-                              ),
-                              const SizedBox(width: 12),
-                              IconButton.filledTonal(
-                                onPressed: !_tracksLoaded || count == 0
-                                    ? null
-                                    : _playShuffled,
-                                style: IconButton.styleFrom(
-                                  disabledBackgroundColor:
+                                const SizedBox(width: 12),
+                                IconButton.filledTonal(
+                                  onPressed: !_tracksLoaded || count == 0
+                                      ? null
+                                      : _playShuffled,
+                                  style: IconButton.styleFrom(
+                                    disabledBackgroundColor:
+                                        _ambientColor ?? kDefaultAccent,
+                                    disabledForegroundColor: _onAccent(
                                       _ambientColor ?? kDefaultAccent,
-                                  disabledForegroundColor: _onAccent(
-                                    _ambientColor ?? kDefaultAccent,
-                                  ).withValues(alpha: 0.6),
-                                  backgroundColor:
+                                    ).withValues(alpha: 0.6),
+                                    backgroundColor:
+                                        _ambientColor ?? kDefaultAccent,
+                                    foregroundColor: _onAccent(
                                       _ambientColor ?? kDefaultAccent,
-                                  foregroundColor: _onAccent(
-                                    _ambientColor ?? kDefaultAccent,
+                                    ),
+                                    minimumSize: const Size(44, 44),
                                   ),
-                                  minimumSize: const Size(44, 44),
+                                  icon: const Icon(Icons.shuffle_rounded),
+                                  tooltip: l10n.shuffle,
                                 ),
-                                icon: const Icon(Icons.shuffle_rounded),
-                                tooltip: l10n.shuffle,
-                              ),
-                              const SizedBox(width: 12),
-                              IconButton.filledTonal(
-                                onPressed: !_tracksLoaded || count == 0
-                                    ? null
-                                    : _downloadAllTracks,
-                                style: IconButton.styleFrom(
-                                  backgroundColor: _ambientColor ?? kDefaultAccent,
-                                  foregroundColor: _onAccent(
-                                    _ambientColor ?? kDefaultAccent,
+                                const SizedBox(width: 12),
+                                IconButton.filledTonal(
+                                  onPressed: !_tracksLoaded || count == 0
+                                      ? null
+                                      : _downloadAllTracks,
+                                  style: IconButton.styleFrom(
+                                    backgroundColor:
+                                        _ambientColor ?? kDefaultAccent,
+                                    foregroundColor: _onAccent(
+                                      _ambientColor ?? kDefaultAccent,
+                                    ),
+                                    minimumSize: const Size(44, 44),
                                   ),
-                                  minimumSize: const Size(44, 44),
-                                ),
-                                icon: ListenableBuilder(
-                                  listenable: context
-                                      .watch<PlaylistDownloadService>(),
-                                  builder: (context, _) {
-                                    final svc = context
-                                        .read<PlaylistDownloadService>();
-                                    return AnimatedSwitcher(
-                                      duration: const Duration(
-                                        milliseconds: 250,
-                                      ),
-                                      child: svc.isRunning
-                                          ? SizedBox(
-                                              key: const ValueKey('spinner'),
-                                              width: 18,
-                                              height: 18,
-                                              child: CircularProgressIndicator(
-                                                strokeWidth: 2,
-                                                color: _onAccent(
-                                                  _ambientColor ??
-                                                      Colors.white,
+                                  icon: ListenableBuilder(
+                                    listenable: context
+                                        .watch<PlaylistDownloadService>(),
+                                    builder: (context, _) {
+                                      final svc = context
+                                          .read<PlaylistDownloadService>();
+                                      return AnimatedSwitcher(
+                                        duration: const Duration(
+                                          milliseconds: 250,
+                                        ),
+                                        child: svc.isRunning
+                                            ? SizedBox(
+                                                key: const ValueKey('spinner'),
+                                                width: 18,
+                                                height: 18,
+                                                child:
+                                                    CircularProgressIndicator(
+                                                      strokeWidth: 2,
+                                                      color: _onAccent(
+                                                        _ambientColor ??
+                                                            Colors.white,
+                                                      ),
+                                                    ),
+                                              )
+                                            : Icon(
+                                                _allTracksCached
+                                                    ? Icons
+                                                          .download_done_rounded
+                                                    : Icons.download_rounded,
+                                                key: ValueKey(
+                                                  _allTracksCached
+                                                      ? 'done'
+                                                      : 'icon',
                                                 ),
                                               ),
-                                            )
-                                          : Icon(
-                                              _allTracksCached
-                                                  ? Icons.download_done_rounded
-                                                  : Icons.download_rounded,
-                                              key: ValueKey(
-                                                _allTracksCached
-                                                    ? 'done'
-                                                    : 'icon',
-                                              ),
-                                            ),
-                                    );
-                                  },
+                                      );
+                                    },
+                                  ),
+                                  tooltip: _allTracksCached
+                                      ? l10n.availableOffline
+                                      : l10n.downloadPlaylist,
                                 ),
-                                tooltip: _allTracksCached
-                                    ? l10n.availableOffline
-                                    : l10n.downloadPlaylist,
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                  // Track list: sin spinner (el flash de 1 frame se notaba);
+                  // espacio en blanco hasta que lleguen las pistas.
+                  if (!_tracksLoaded)
+                    const SliverFillRemaining(child: SizedBox.shrink())
+                  else if (_tracks.isEmpty)
+                    SliverFillRemaining(
+                      child: Center(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.music_off_rounded,
+                              size: 64,
+                              color:
+                                  (playlistColor ??
+                                          theme.colorScheme.onSurfaceVariant)
+                                      .withValues(alpha: 0.5),
+                            ),
+                            const SizedBox(height: 12),
+                            Text(
+                              l10n.emptyPlaylist,
+                              style: theme.textTheme.bodyLarge?.copyWith(
+                                color: theme.colorScheme.onSurfaceVariant,
                               ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-                // Track list: sin spinner (el flash de 1 frame se notaba);
-                // espacio en blanco hasta que lleguen las pistas.
-                if (!_tracksLoaded)
-                  const SliverFillRemaining(
-                    child: SizedBox.shrink(),
-                  )
-                else if (_tracks.isEmpty)
-                  SliverFillRemaining(
-                    child: Center(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            Icons.music_off_rounded,
-                            size: 64,
-                            color: (playlistColor ??
-                                    theme.colorScheme.onSurfaceVariant)
-                                .withValues(alpha: 0.5),
-                          ),
-                          const SizedBox(height: 12),
-                          Text(
-                            l10n.emptyPlaylist,
-                            style: theme.textTheme.bodyLarge?.copyWith(
-                              color: theme.colorScheme.onSurfaceVariant,
                             ),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            l10n.emptyPlaylistHint,
-                            style: theme.textTheme.bodyMedium?.copyWith(
+                            const SizedBox(height: 4),
+                            Text(
+                              l10n.emptyPlaylistHint,
+                              style: theme.textTheme.bodyMedium?.copyWith(
+                                color: theme.colorScheme.onSurfaceVariant
+                                    .withValues(alpha: 0.7),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    )
+                  else if (_visibleTracks.isEmpty)
+                    SliverFillRemaining(
+                      child: Center(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.search_off_rounded,
+                              size: 56,
                               color: theme.colorScheme.onSurfaceVariant
-                                  .withValues(alpha: 0.7),
+                                  .withValues(alpha: 0.5),
                             ),
-                          ),
-                        ],
+                            const SizedBox(height: 12),
+                            Text(
+                              l10n.playlistNoResults,
+                              style: theme.textTheme.bodyLarge?.copyWith(
+                                color: theme.colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    )
+                  else if (_filterActive)
+                    SliverPadding(
+                      padding: EdgeInsets.only(
+                        bottom: mobileScrollClearance(context),
+                      ),
+                      sliver: SliverList.builder(
+                        itemCount: _visibleTracks.length,
+                        itemBuilder: (context, i) => mobileRowFor(context, i),
+                      ),
+                    )
+                  else
+                    SliverPadding(
+                      padding: EdgeInsets.only(
+                        bottom: mobileScrollClearance(context),
+                      ),
+                      sliver: SliverReorderableList(
+                        itemCount: _tracks.length,
+                        onReorderItem: _onReorderItem,
+                        itemBuilder: (context, i) => mobileRowFor(context, i),
                       ),
                     ),
-                  )
-                else if (_visibleTracks.isEmpty)
-                  SliverFillRemaining(
-                    child: Center(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            Icons.search_off_rounded,
-                            size: 56,
-                            color: theme.colorScheme.onSurfaceVariant
-                                .withValues(alpha: 0.5),
-                          ),
-                          const SizedBox(height: 12),
-                          Text(
-                            l10n.playlistNoResults,
-                            style: theme.textTheme.bodyLarge?.copyWith(
-                              color: theme.colorScheme.onSurfaceVariant,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  )
-                else if (_filterActive)
-                  SliverPadding(
-                    padding: const EdgeInsets.only(bottom: 100),
-                    sliver: SliverList.builder(
-                      itemCount: _visibleTracks.length,
-                      itemBuilder: (context, i) => mobileRowFor(context, i),
-                    ),
-                  )
-                else
-                  SliverPadding(
-                    padding: const EdgeInsets.only(bottom: 100),
-                    sliver: SliverReorderableList(
-                      itemCount: _tracks.length,
-                      onReorderItem: _onReorderItem,
-                      itemBuilder: (context, i) => mobileRowFor(context, i),
-                    ),
-                  ),
-              ],
+                ],
               ),
             ),
             // Floating header: (back) ... (search)(more) OR animated search bar
@@ -1077,13 +1080,16 @@ class _PlaylistDetailViewState extends State<PlaylistDetailView>
                                 child: Container(
                                   height: 40,
                                   decoration: BoxDecoration(
-                                    color: theme.colorScheme.surfaceContainerHigh
+                                    color: theme
+                                        .colorScheme
+                                        .surfaceContainerHigh
                                         .withValues(alpha: 0.95),
                                     borderRadius: BorderRadius.circular(20),
                                     boxShadow: [
                                       BoxShadow(
-                                        color: Colors.black
-                                            .withValues(alpha: 0.25),
+                                        color: Colors.black.withValues(
+                                          alpha: 0.25,
+                                        ),
                                         blurRadius: 8,
                                         offset: const Offset(0, 2),
                                       ),
@@ -1094,8 +1100,7 @@ class _PlaylistDetailViewState extends State<PlaylistDetailView>
                                     focusNode: _filterFocus,
                                     onChanged: (_) => setState(() {}),
                                     style: theme.textTheme.bodyMedium,
-                                    textAlignVertical:
-                                        TextAlignVertical.center,
+                                    textAlignVertical: TextAlignVertical.center,
                                     decoration: InputDecoration(
                                       hintText: l10n.playlistFilterHint,
                                       prefixIcon: const Icon(
@@ -1104,9 +1109,9 @@ class _PlaylistDetailViewState extends State<PlaylistDetailView>
                                       ),
                                       prefixIconConstraints:
                                           const BoxConstraints(
-                                        minWidth: 36,
-                                        minHeight: 40,
-                                      ),
+                                            minWidth: 36,
+                                            minHeight: 40,
+                                          ),
                                       suffixIcon: _filterCtrl.text.isNotEmpty
                                           ? IconButton(
                                               icon: const Icon(
@@ -1155,9 +1160,7 @@ class _PlaylistDetailViewState extends State<PlaylistDetailView>
                                     overflow: TextOverflow.ellipsis,
                                     textAlign: TextAlign.center,
                                     style: theme.textTheme.titleMedium
-                                        ?.copyWith(
-                                          fontWeight: FontWeight.w700,
-                                        ),
+                                        ?.copyWith(fontWeight: FontWeight.w700),
                                   ),
                                 ),
                               ),
@@ -1185,7 +1188,11 @@ class _PlaylistDetailViewState extends State<PlaylistDetailView>
   }
 
   // Floating circle button for the mobile header overlay (acento como Play).
-  Widget _floatingCircleBtn(IconData icon, ThemeData theme, VoidCallback onTap) {
+  Widget _floatingCircleBtn(
+    IconData icon,
+    ThemeData theme,
+    VoidCallback onTap,
+  ) {
     return Container(
       width: 40,
       height: 40,
@@ -1206,70 +1213,102 @@ class _PlaylistDetailViewState extends State<PlaylistDetailView>
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
     final playlist = _playlist ?? widget.playlist;
+    final db = context.read<AppDatabase>();
+    var accentOn = playlist.accentBackground;
     final action = await showModalBottomSheet<String>(
       context: context,
       backgroundColor: theme.colorScheme.surfaceContainerHigh,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
       ),
-      builder: (ctx) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const SizedBox(height: 8),
-            Container(
-              width: 32, height: 4,
-              decoration: BoxDecoration(
-                color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.3),
-                borderRadius: BorderRadius.circular(2),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheetState) => SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const SizedBox(height: 8),
+              Container(
+                width: 32,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: theme.colorScheme.onSurfaceVariant.withValues(
+                    alpha: 0.3,
+                  ),
+                  borderRadius: BorderRadius.circular(2),
+                ),
               ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-              child: Text(
-                playlist.name,
-                style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                child: Text(
+                  playlist.name,
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
               ),
-            ),
-            ListTile(
-              leading: const Icon(Icons.palette_rounded),
-              title: Text(l10n.recalcColors),
-              onTap: () => Navigator.pop(ctx, 'recalc'),
-            ),
-            ListTile(
-              leading: Icon(
-                _flatHeader ? Icons.grid_view_rounded : Icons.photo_rounded,
+              ListTile(
+                leading: const Icon(Icons.palette_rounded),
+                title: Text(l10n.recalcColors),
+                onTap: () => Navigator.pop(ctx, 'recalc'),
               ),
-              title: Text(l10n.playlistCoverStyle),
-              subtitle: Text(
-                _flatHeader
-                    ? l10n.playlistCoverStyleFlat
-                    : l10n.playlistCoverStyleFull,
+              ListTile(
+                leading: Icon(
+                  _flatHeader ? Icons.grid_view_rounded : Icons.photo_rounded,
+                ),
+                title: Text(l10n.playlistCoverStyle),
+                subtitle: Text(
+                  _flatHeader
+                      ? l10n.playlistCoverStyleFlat
+                      : l10n.playlistCoverStyleFull,
+                ),
+                trailing: Icon(
+                  _flatHeader
+                      ? Icons.check_rounded
+                      : Icons.chevron_right_rounded,
+                ),
+                onTap: () => Navigator.pop(ctx, 'style'),
               ),
-              trailing: Icon(
-                _flatHeader ? Icons.check_rounded : Icons.chevron_right_rounded,
+              SwitchListTile(
+                secondary: const Icon(Icons.gradient_rounded),
+                title: Text(l10n.playlistAccentBackground),
+                subtitle: Text(
+                  l10n.playlistAccentBackgroundHint,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                value: accentOn,
+                onChanged: (value) {
+                  accentOn = value;
+                  setSheetState(() {});
+                  unawaited(db.setPlaylistAccentBackground(playlist.id, value));
+                },
               ),
-              onTap: () => Navigator.pop(ctx, 'style'),
-            ),
-            ListTile(
-              leading: const Icon(Icons.image_rounded),
-              title: Text(l10n.changeCover),
-              onTap: () => Navigator.pop(ctx, 'cover'),
-            ),
-            ListTile(
-              leading: const Icon(Icons.edit_rounded),
-              title: Text(l10n.editPlaylist),
-              onTap: () => Navigator.pop(ctx, 'edit'),
-            ),
-            ListTile(
-              leading: Icon(Icons.delete_rounded, color: theme.colorScheme.error),
-              title: Text(l10n.deletePlaylistTitle, style: TextStyle(color: theme.colorScheme.error)),
-              onTap: () => Navigator.pop(ctx, 'delete'),
-            ),
-            const SizedBox(height: 8),
-          ],
+              ListTile(
+                leading: const Icon(Icons.image_rounded),
+                title: Text(l10n.changeCover),
+                onTap: () => Navigator.pop(ctx, 'cover'),
+              ),
+              ListTile(
+                leading: const Icon(Icons.edit_rounded),
+                title: Text(l10n.editPlaylist),
+                onTap: () => Navigator.pop(ctx, 'edit'),
+              ),
+              ListTile(
+                leading: Icon(
+                  Icons.delete_rounded,
+                  color: theme.colorScheme.error,
+                ),
+                title: Text(
+                  l10n.deletePlaylistTitle,
+                  style: TextStyle(color: theme.colorScheme.error),
+                ),
+                onTap: () => Navigator.pop(ctx, 'delete'),
+              ),
+              const SizedBox(height: 8),
+            ],
+          ),
         ),
       ),
     );
@@ -1292,7 +1331,8 @@ class _PlaylistDetailViewState extends State<PlaylistDetailView>
   Future<void> _showMobileTrackMenu(Track track) async {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
-    final accent = _trackColorFor(track) ?? _ambientColor ?? theme.colorScheme.primary;
+    final accent =
+        _trackColorFor(track) ?? _ambientColor ?? theme.colorScheme.primary;
 
     final action = await showModalBottomSheet<String>(
       context: context,
@@ -1309,7 +1349,9 @@ class _PlaylistDetailViewState extends State<PlaylistDetailView>
               width: 32,
               height: 4,
               decoration: BoxDecoration(
-                color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.3),
+                color: theme.colorScheme.onSurfaceVariant.withValues(
+                  alpha: 0.3,
+                ),
                 borderRadius: BorderRadius.circular(2),
               ),
             ),
@@ -1351,7 +1393,9 @@ class _PlaylistDetailViewState extends State<PlaylistDetailView>
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          track.artist.isEmpty ? l10n.unknownArtist : track.artist,
+                          track.artist.isEmpty
+                              ? l10n.unknownArtist
+                              : track.artist,
                           style: theme.textTheme.bodySmall?.copyWith(
                             color: theme.colorScheme.onSurfaceVariant,
                           ),
@@ -1381,7 +1425,10 @@ class _PlaylistDetailViewState extends State<PlaylistDetailView>
               onTap: () => Navigator.pop(ctx, 'edit'),
             ),
             ListTile(
-              leading: Icon(Icons.remove_circle_rounded, color: theme.colorScheme.error),
+              leading: Icon(
+                Icons.remove_circle_rounded,
+                color: theme.colorScheme.error,
+              ),
               title: Text(
                 l10n.removeFromPlaylist,
                 style: TextStyle(color: theme.colorScheme.error),
@@ -1446,10 +1493,7 @@ class _PlaylistDetailViewState extends State<PlaylistDetailView>
     );
     final file = await openFile(acceptedTypeGroups: [images]);
     if (file == null || !mounted) return;
-    final newCover = await copyPlaylistCoverToAppDir(
-      playlist.id,
-      file.path,
-    );
+    final newCover = await copyPlaylistCoverToAppDir(playlist.id, file.path);
     if (!mounted) return;
     // Clear old palette cache entries.
     final oldUrl = playlist.coverUrl;
@@ -1476,7 +1520,9 @@ class _PlaylistDetailViewState extends State<PlaylistDetailView>
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(l10n.deletePlaylistTitle),
-        content: Text(l10n.confirmDeletePlaylist((_playlist ?? widget.playlist).name)),
+        content: Text(
+          l10n.confirmDeletePlaylist((_playlist ?? widget.playlist).name),
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
@@ -1535,21 +1581,21 @@ class _PlaylistDetailViewState extends State<PlaylistDetailView>
           child: GestureDetector(
             onSecondaryTapUp: (details) =>
                 _showTrackMenu(track, details.globalPosition),
-          child: TrackTile(
-            track: track,
-            onPlay: () {
-              final start = _tracks.indexWhere((t) => t.id == track.id);
-              playQueue(
-                context,
-                _tracks,
-                startIndex: start < 0 ? 0 : start,
-                playlistId: widget.playlist.id,
-              );
-            },
-            isCurrent: track.id == currentId,
-            isPlaying: _playing,
-            accentColor: _trackColorFor(track) ?? playlistColor,
-          ),
+            child: TrackTile(
+              track: track,
+              onPlay: () {
+                final start = _tracks.indexWhere((t) => t.id == track.id);
+                playQueue(
+                  context,
+                  _tracks,
+                  startIndex: start < 0 ? 0 : start,
+                  playlistId: widget.playlist.id,
+                );
+              },
+              isCurrent: track.id == currentId,
+              isPlaying: _playing,
+              accentColor: _trackColorFor(track) ?? playlistColor,
+            ),
           ),
         ),
       );
@@ -1570,6 +1616,7 @@ class _PlaylistDetailViewState extends State<PlaylistDetailView>
           playlist,
           count,
           currentId,
+          useAccentBackground: playlist.accentBackground,
         ),
       );
     }
@@ -1603,7 +1650,8 @@ class _PlaylistDetailViewState extends State<PlaylistDetailView>
                             )!
                           : theme.colorScheme.surfaceContainerHighest)
                       .withValues(alpha: 0.72),
-            ),                child: Material(
+            ),
+            child: Material(
               color: Colors.transparent,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -1642,7 +1690,7 @@ class _PlaylistDetailViewState extends State<PlaylistDetailView>
                                 ),
                               ],
                               const SizedBox(height: 16),
-                          Wrap(
+                              Wrap(
                                 spacing: 10,
                                 runSpacing: 8,
                                 crossAxisAlignment: WrapCrossAlignment.center,
@@ -1731,21 +1779,24 @@ class _PlaylistDetailViewState extends State<PlaylistDetailView>
                                           ),
                                           child: running
                                               ? SizedBox(
-                                                  key: const ValueKey('spinner'),
+                                                  key: const ValueKey(
+                                                    'spinner',
+                                                  ),
                                                   width: 20,
                                                   height: 20,
                                                   child:
                                                       CircularProgressIndicator(
-                                                    strokeWidth: 2,
-                                                    color: _onAccent(
-                                                      _ambientColor ??
-                                                          Colors.white,
-                                                    ),
-                                                  ),
+                                                        strokeWidth: 2,
+                                                        color: _onAccent(
+                                                          _ambientColor ??
+                                                              Colors.white,
+                                                        ),
+                                                      ),
                                                 )
                                               : Icon(
                                                   _allTracksCached
-                                                      ? Icons.download_done_rounded
+                                                      ? Icons
+                                                            .download_done_rounded
                                                       : Icons.download_rounded,
                                                   key: ValueKey(
                                                     _allTracksCached
@@ -1781,39 +1832,38 @@ class _PlaylistDetailViewState extends State<PlaylistDetailView>
                                                     setState(() {}),
                                                 style:
                                                     theme.textTheme.bodyMedium,
-                                                  decoration: InputDecoration(
-                                                    hintText:
-                                                        l10n.playlistFilterHint,
-                                                    prefixIcon: const Icon(
-                                                      Icons.search_rounded,
+                                                decoration: InputDecoration(
+                                                  hintText:
+                                                      l10n.playlistFilterHint,
+                                                  prefixIcon: const Icon(
+                                                    Icons.search_rounded,
+                                                    size: 18,
+                                                  ),
+                                                  prefixIconConstraints:
+                                                      const BoxConstraints(
+                                                        minWidth: 36,
+                                                      ),
+                                                  suffixIcon: IconButton(
+                                                    onPressed: _closeFilter,
+                                                    icon: const Icon(
+                                                      Icons.close_rounded,
                                                       size: 18,
                                                     ),
-                                                    prefixIconConstraints:
-                                                        const BoxConstraints(
-                                                          minWidth: 36,
-                                                        ),
-                                                    suffixIcon: IconButton(
-                                                      onPressed: _closeFilter,
-                                                      icon: const Icon(
-                                                        Icons.close_rounded,
-                                                        size: 18,
-                                                      ),
-                                                      visualDensity:
-                                                          VisualDensity.compact,
-                                                    ),
-                                                    isDense: true,
-                                                    filled: true,
-                                                    contentPadding:
-                                                        EdgeInsets.zero,
-                                                    border: OutlineInputBorder(
-                                                      borderRadius:
-                                                          BorderRadius.circular(
-                                                            20,
-                                                          ),
-                                                      borderSide:
-                                                          BorderSide.none,
-                                                    ),
+                                                    visualDensity:
+                                                        VisualDensity.compact,
                                                   ),
+                                                  isDense: true,
+                                                  filled: true,
+                                                  contentPadding:
+                                                      EdgeInsets.zero,
+                                                  border: OutlineInputBorder(
+                                                    borderRadius:
+                                                        BorderRadius.circular(
+                                                          20,
+                                                        ),
+                                                    borderSide: BorderSide.none,
+                                                  ),
+                                                ),
                                               )
                                             : IconButton(
                                                 key: const ValueKey('icon'),
@@ -1830,9 +1880,7 @@ class _PlaylistDetailViewState extends State<PlaylistDetailView>
                                     ),
                                   ),
                                   Text(
-                                    _tracksLoaded
-                                        ? _countAndDuration
-                                        : '—',
+                                    _tracksLoaded ? _countAndDuration : '—',
                                     style: theme.textTheme.bodySmall?.copyWith(
                                       color: theme.colorScheme.onSurfaceVariant,
                                     ),
@@ -1857,9 +1905,10 @@ class _PlaylistDetailViewState extends State<PlaylistDetailView>
                     child: !_tracksLoaded
                         ? const Center(child: CircularProgressIndicator())
                         : _tracks.isEmpty
-                        ? Center(                              child: Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
+                        ? Center(
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
                                 Icon(
                                   Icons.music_off_rounded,
                                   size: 64,
@@ -2117,4 +2166,3 @@ class _SortableTrackRowState extends State<_SortableTrackRow> {
     );
   }
 }
-

@@ -12,6 +12,7 @@ import 'package:flutter/services.dart'
     show FilteringTextInputFormatter, MethodChannel, PlatformException;
 import 'package:provider/provider.dart';
 
+import '../../core/binaries.dart';
 import '../../core/lyrics_search_result.dart';
 import '../../core/track.dart';
 import '../../core/app_log.dart';
@@ -27,11 +28,16 @@ import '../../services/silence_skip_service.dart';
 import '../theme_controller.dart';
 import '../widgets/cover_image.dart';
 import '../widgets/lyrics_display.dart';
-import '../widgets/player_bar.dart' show kPlayerClearance;
+import '../widgets/player_bar.dart'
+    show kPlayerClearance, mobileScrollClearance;
 
 /// Synced lyrics view with auto-scroll, karaoke sweep, tap-to-seek and manual search/sync.
 class LyricsView extends StatefulWidget {
   final bool embedded;
+
+  /// Fuerza tinta blanca en las letras (fondo negro del fullscreen con
+  /// espectro), independientemente de la luminancia del acento.
+  final bool forceWhiteLyrics;
 
   /// Notifier opcional donde el view publica QUÉ acciones están disponibles
   /// (subconjunto de las claves de [activeActions], sin las nulas). Lo usa el
@@ -40,7 +46,12 @@ class LyricsView extends StatefulWidget {
   /// estático durante el build de un hermano.
   final ValueNotifier<Set<String>>? actionsNotifier;
 
-  const LyricsView({super.key, this.embedded = false, this.actionsNotifier});
+  const LyricsView({
+    super.key,
+    this.embedded = false,
+    this.actionsNotifier,
+    this.forceWhiteLyrics = false,
+  });
 
   /// Static bridge for the lyrics sheet header (Android): the sheet calls these actions WITHOUT duplicating dialogs/state. The ACTIVE view fills the map on each build (callbacks with live state) and clears it on dispose. No GlobalObjectKey: 2 instances can coexist mounted (lyrics page + sheet) and the duplicate key breaks.
   static final Map<String, VoidCallback?> activeActions = {};
@@ -68,6 +79,8 @@ class _LyricsViewState extends State<LyricsView>
   late final Ticker _smoothingTick;
   Duration _smoothBasePosition = Duration.zero;
   DateTime _smoothBaseAt = DateTime.now();
+  Duration _pendingDrift = Duration.zero;
+  DateTime? _lastSmoothTickAt;
   bool _playing = false;
 
   // Single sync offset root (manual + SponsorBlock intro absorbed).
@@ -173,51 +186,76 @@ class _LyricsViewState extends State<LyricsView>
     player.preparingTrack.addListener(_onPreparingTrack);
     _positionSub = player.position.listen((p) {
       if (!mounted) return;
-      _smoothBasePosition = p;
-      _smoothBaseAt = DateTime.now();
-      // Publica SIEMPRE (~4Hz), no solo en pausa: el ticker de suavizado
-      // (que interpola a ~30Hz entre samples) está MUTEADO por TickerMode
-      // cuando el contenedor de letras está CERRADO, así que si no se
-      // publicara aquí la posición se congelaba con el sheet cerrado → la
-      // línea activa/scroll quedaban desfasados al reabrirlo (y el botón de
-      // resync ni aparecía). Nunca retrocede: mientras suena, la estimación
-      // del ticker va por delante del último sample y lo preserva.
-      if (!_playing || p > _position.value) {
+      final now = DateTime.now();
+      if (!_playing) {
+        _smoothBasePosition = p;
+        _smoothBaseAt = now;
+        _pendingDrift = Duration.zero;
+        _lastSmoothTickAt = null;
         _position.value = p;
+        return;
+      }
+      final estimated = _smoothBasePosition + now.difference(_smoothBaseAt);
+      final drift = p - estimated;
+      if (drift.abs() > const Duration(milliseconds: 500)) {
+        _smoothBasePosition = p;
+        _smoothBaseAt = now;
+        _pendingDrift = Duration.zero;
+        _lastSmoothTickAt = null;
+        _position.value = p;
+      } else {
+        _pendingDrift = drift;
+        if (estimated > _position.value) _position.value = estimated;
       }
     });
     _playing = player.isPlaying;
     _playingSub = player.playing.listen((playing) {
-      // El stream puede entregar eventos DESPUÉS del dispose (el listener se
-      // cancela de forma asíncrona): usar el player capturado en initState
-      // en vez de context.read, que revienta sobre un widget desactivado.
       if (!mounted) return;
       _playing = playing;
       final service = player;
       if (playing) {
+        _position.value = service.positionValue;
         _smoothBasePosition = service.positionValue;
         _smoothBaseAt = DateTime.now();
-        // EXPERIMENTO kNoLyrics: sin ticker de suavizado.
+        _pendingDrift = Duration.zero;
+        _lastSmoothTickAt = null;
         if (!_smoothingTick.isActive && !kNoLyrics) _smoothingTick.start();
       } else {
         _smoothingTick.stop();
-        _position.value = service.positionValue;
+        final p = service.positionValue;
+        _smoothBasePosition = p;
+        _smoothBaseAt = DateTime.now();
+        _pendingDrift = Duration.zero;
+        _lastSmoothTickAt = null;
+        _position.value = p;
       }
     });
     _smoothingTick = createTicker((_) {
       if (!mounted || !_playing) return;
+      final now = DateTime.now();
+      final last = _lastSmoothTickAt;
+      _lastSmoothTickAt = now;
+      if (_pendingDrift != Duration.zero) {
+        final dtMs = last == null ? 16 : now.difference(last).inMilliseconds;
+        final fraction = (dtMs / 250.0).clamp(0.0, 1.0);
+        final step = _pendingDrift * fraction;
+        _smoothBasePosition += step;
+        _pendingDrift -= step;
+        if (_pendingDrift.abs() < const Duration(milliseconds: 1)) {
+          _pendingDrift = Duration.zero;
+        }
+      }
       final estimated =
-          _smoothBasePosition + DateTime.now().difference(_smoothBaseAt);
-      // El ticker corre a 90Hz pero el karaoke/scroll no necesita más de
-      // ~30Hz: notificar cada frame reconstruía oyentes sin cambio visible.
-      if ((estimated - _position.value).abs() >=
-          const Duration(milliseconds: 33)) {
+          _smoothBasePosition + now.difference(_smoothBaseAt);
+      if (estimated != _position.value) {
         _position.value = estimated;
       }
     });
     if (_playing) {
       _smoothBasePosition = player.positionValue;
       _smoothBaseAt = DateTime.now();
+      _pendingDrift = Duration.zero;
+      _lastSmoothTickAt = null;
       if (!kNoLyrics) _smoothingTick.start();
     }
     _durationSub = player.duration.listen((d) {
@@ -553,7 +591,14 @@ class _LyricsViewState extends State<LyricsView>
     final Widget page = Container(
       margin: embedded
           ? EdgeInsets.zero
-          : const EdgeInsets.fromLTRB(12, 12, 12, kPlayerClearance),
+          : EdgeInsets.fromLTRB(
+              12,
+              12,
+              12,
+              Binaries.isMobile
+                  ? mobileScrollClearance(context)
+                  : kPlayerClearance,
+            ),
       decoration: embedded
           ? null
           : BoxDecoration(
@@ -567,7 +612,16 @@ class _LyricsViewState extends State<LyricsView>
               ],
             ),
       child: embedded
-          ? _body(theme, l10n, accent, embedded, null, null)
+          ? _body(
+              theme,
+              l10n,
+              accent,
+              embedded,
+              widget.forceWhiteLyrics ? Colors.white : null,
+              widget.forceWhiteLyrics
+                  ? Colors.white.withValues(alpha: 0.65)
+                  : null,
+            )
           : ClipRRect(
               borderRadius: BorderRadius.circular(18),
               child: TweenAnimationBuilder<Color?>(
@@ -823,13 +877,14 @@ class _LyricsViewState extends State<LyricsView>
         // background; embedded (Android) derives it from the player overlay's
         // accent (the lyrics sit on that same accent surface). Same
         // validation everywhere — letters are never painted accent-colored.
-        final bwnAccent =
-            onAccent ??
-            (accent == null
-                ? null
-                : ArtworkPaletteService.prefersBlackInk(accent)
-                ? Colors.black
-                : Colors.white);
+        final bwnAccent = widget.forceWhiteLyrics
+            ? Colors.white
+            : onAccent ??
+                  (accent == null
+                      ? null
+                      : ArtworkPaletteService.prefersBlackInk(accent)
+                      ? Colors.black
+                      : Colors.white);
         final lyricsDisplay = LyricsDisplay(
           lyrics: lyrics,
           positionNotifier: _position,

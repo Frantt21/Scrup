@@ -13,8 +13,10 @@ import '../../core/track.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../services/artwork_cache_service.dart';
 import '../../services/artwork_palette_service.dart';
+import '../../services/audio_spectrum.dart';
 import '../../services/palette_cache_store.dart';
 import '../../services/player_service.dart';
+import '../../services/settings_store.dart';
 import '../theme_controller.dart';
 
 /// Fullscreen mode: the player IS the app. Entrada/salida animada con tres zonas: arte + controles, letras, cabecera.
@@ -212,7 +214,7 @@ class _FullscreenPlayerViewState extends State<FullscreenPlayerView>
       if (url == null || url.isEmpty) continue;
       if (_ensuredUrls.contains(url) && _trioCache.containsKey(url)) continue;
 
-        if (!mounted) return;
+      if (!mounted) return;
       final artworkCache = context.read<ArtworkCacheService>();
       var path = await artworkCache.filePathFor(url);
       if (path == null) {
@@ -257,6 +259,8 @@ class _FullscreenPlayerViewState extends State<FullscreenPlayerView>
             Color.lerp(accent, Colors.black, 0.68)!,
           ]
         : _palette;
+    final settings = context.read<SettingsStore>();
+    final resolvedAccent = accent ?? theme.colorScheme.primary;
 
     return AnimatedBuilder(
       animation: _transition,
@@ -270,7 +274,21 @@ class _FullscreenPlayerViewState extends State<FullscreenPlayerView>
               Opacity(
                 opacity: t,
                 child: RepaintBoundary(
-                  child: _AnimatedBackdrop(colors: palette),
+                  child: ValueListenableBuilder<FullscreenBackdropStyle>(
+                    valueListenable: settings.fullscreenBackdropStyle,
+                    builder: (context, style, _) {
+                      if (style == FullscreenBackdropStyle.spectrum) {
+                        return ValueListenableBuilder<bool>(
+                          valueListenable: settings.playerAnimationEnabled,
+                          builder: (context, animate, _) => _SpectrumBackdrop(
+                            accent: resolvedAccent,
+                            animate: animate,
+                          ),
+                        );
+                      }
+                      return _AnimatedBackdrop(colors: palette);
+                    },
+                  ),
                 ),
               ),
               LayoutBuilder(
@@ -279,7 +297,7 @@ class _FullscreenPlayerViewState extends State<FullscreenPlayerView>
                     constraints.maxWidth,
                     constraints.maxHeight,
                   );
-                final artSide = math
+                  final artSide = math
                       .min(size.height - 250, 620.0)
                       .clamp(240.0, 720.0);
                   const gap = 56.0;
@@ -479,6 +497,173 @@ class _AnimatedBackdropState extends State<_AnimatedBackdrop>
   }
 }
 
+/// Fondo alternativo del fullscreen: negro puro con barras del espectro REAL
+/// del audio en reproducción (FFT de las muestras que están sonando). Solo se
+/// suscribe al análisis mientras está montado; no hay animación simulada.
+class _SpectrumBackdrop extends StatefulWidget {
+  final Color accent;
+  final bool animate;
+
+  const _SpectrumBackdrop({required this.accent, required this.animate});
+
+  @override
+  State<_SpectrumBackdrop> createState() => _SpectrumBackdropState();
+}
+
+class _SpectrumBackdropState extends State<_SpectrumBackdrop>
+    with SingleTickerProviderStateMixin {
+  late final PlayerService _player;
+  StreamSubscription<List<double>>? _sub;
+  late final Ticker _ticker;
+  late List<double> _target;
+  late List<double> _display;
+  late final ValueNotifier<List<double>> _bands;
+  Duration? _lastTick;
+
+  @override
+  void initState() {
+    super.initState();
+    _player = context.read<PlayerService>();
+    _target = List<double>.filled(kSpectrumBands, 0);
+    _display = List<double>.filled(kSpectrumBands, 0);
+    _bands = ValueNotifier<List<double>>(List.unmodifiable(_display));
+    _ticker = createTicker(_onTick);
+    _sub = _player.spectrumStream.listen(_onBands, onError: (_) {});
+    if (widget.animate) _ticker.start();
+  }
+
+  void _onBands(List<double> bands) {
+    final next = List<double>.filled(kSpectrumBands, 0);
+    for (var i = 0; i < kSpectrumBands && i < bands.length; i++) {
+      next[i] = bands[i].clamp(0.0, 1.0).toDouble();
+    }
+    _target = next;
+    if (!widget.animate) {
+      _display = List<double>.of(next);
+      _bands.value = List.unmodifiable(_display);
+    }
+  }
+
+  void _onTick(Duration elapsed) {
+    final prev = _lastTick;
+    _lastTick = elapsed;
+    final dt = prev == null
+        ? 1 / 60
+        : ((elapsed - prev).inMicroseconds / 1e6).clamp(0.001, 0.1);
+    final alpha = (1 - math.exp(-dt * 18)).clamp(0.0, 1.0);
+    for (var i = 0; i < kSpectrumBands; i++) {
+      final cur = _display[i];
+      final tgt = _target[i];
+      _display[i] = cur + (tgt - cur) * alpha;
+    }
+    _bands.value = List.unmodifiable(_display);
+  }
+
+  @override
+  void didUpdateWidget(_SpectrumBackdrop old) {
+    super.didUpdateWidget(old);
+    if (widget.animate != old.animate) {
+      if (widget.animate) {
+        _lastTick = null;
+        _ticker.start();
+      } else {
+        _ticker.stop();
+        _lastTick = null;
+        _display = List<double>.of(_target);
+        _bands.value = List.unmodifiable(_display);
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _sub?.cancel();
+    _ticker.dispose();
+    _bands.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ColoredBox(
+      color: const Color(0xFF050505),
+      child: RepaintBoundary(
+        child: ValueListenableBuilder<List<double>>(
+          valueListenable: _bands,
+          builder: (context, bands, _) => CustomPaint(
+            size: Size.infinite,
+            painter: _SpectrumPainter(bands: bands, accent: widget.accent),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SpectrumPainter extends CustomPainter {
+  final List<double> bands;
+  final Color accent;
+
+  const _SpectrumPainter({required this.bands, required this.accent});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.drawRect(
+      Offset.zero & size,
+      Paint()..color = const Color(0xFF050505),
+    );
+
+    final glowRect = Rect.fromLTWH(
+      0,
+      size.height * 0.42,
+      size.width,
+      size.height * 0.58,
+    );
+    canvas.drawRect(
+      glowRect,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Colors.transparent, accent.withValues(alpha: 0.12)],
+        ).createShader(glowRect),
+    );
+
+    final barCount = kSpectrumBands;
+    final barW = size.width / barCount;
+    final maxH = size.height * 0.38;
+    final baseline = size.height;
+
+    for (var i = 0; i < barCount; i++) {
+      final energy = i < bands.length ? bands[i] : 0.0;
+      final height = math.max(barW * 1.4, maxH * (0.04 + 0.96 * energy));
+      final rect = Rect.fromLTWH(
+        (i + 0.5) * barW - barW * 0.28,
+        baseline - height,
+        barW * 0.56,
+        height,
+      );
+      final paint = Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            accent.withValues(alpha: 0.88),
+            accent.withValues(alpha: 0.10),
+          ],
+        ).createShader(rect);
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(rect, Radius.circular(barW * 0.28)),
+        paint,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_SpectrumPainter old) =>
+      old.accent != accent || !listEquals(old.bands, bands);
+}
+
 /// Fondo líquido vía fragment shader (shaders/liquid_bg.frag): fbm con doble domain warping, flujo continuo borde a borde, sin viñeta. Los colores llegan ya interpolados desde [_AnimatedBackdropState._shown].
 class _LiquidPainter extends CustomPainter {
   final ui.FragmentProgram program;
@@ -535,7 +720,8 @@ class _WatercolorPainter extends CustomPainter {
       Paint()..color = const Color(0xFF050505),
     );
 
-    final r = size.shortestSide;    var k = 0;
+    final r = size.shortestSide;
+    var k = 0;
     for (var i = 0; i < colors.length; i++) {
       final c = Color.lerp(colors[i], Colors.black, 0.30)!;
       final speed = i.isEven ? 1.0 : 2.0;
@@ -807,7 +993,8 @@ class _TransportControlsState extends State<_TransportControls> {
     final muted = theme.colorScheme.onSurfaceVariant;
     // MISMO acento que el miniplayer y el panel de lyrics: el color extraído
     // del artwork (accentColor), no el derivado del tema.
-    final accent = context.watch<ThemeController>().accentColor ??
+    final accent =
+        context.watch<ThemeController>().accentColor ??
         theme.colorScheme.primary;
     final progress = _total.inMilliseconds > 0
         ? (_position.inMilliseconds / _total.inMilliseconds).clamp(0.0, 1.0)
@@ -856,7 +1043,9 @@ class _TransportControlsState extends State<_TransportControls> {
                 _TileControl(
                   width: 72,
                   height: 52,
-                  icon: _playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
+                  icon: _playing
+                      ? Icons.pause_rounded
+                      : Icons.play_arrow_rounded,
                   iconSize: 32,
                   color: accent,
                   tooltip: _playing ? l10n.pause : l10n.play,

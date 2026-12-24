@@ -1,7 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/gestures.dart'
-    show kPrimaryButton, PointerScrollEvent;
+import 'package:flutter/gestures.dart' show kPrimaryButton, PointerScrollEvent;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -20,7 +19,8 @@ import '../playlist_actions.dart';
 import '../scroll_physics.dart';
 import '../widgets/context_menu_item.dart';
 import '../widgets/cover_image.dart';
-import '../widgets/player_bar.dart' show kPlayerClearance;
+import '../widgets/player_bar.dart'
+    show kPlayerClearance, mobileScrollClearance;
 import '../widgets/scrup_toasts.dart';
 import '../widgets/track_tile.dart';
 
@@ -51,9 +51,7 @@ Future<void> _showTrackMenuShared(
     items: [
       ContextMenuItem(
         value: 'fav',
-        icon: isFav
-            ? Icons.favorite_rounded
-            : Icons.favorite_border_rounded,
+        icon: isFav ? Icons.favorite_rounded : Icons.favorite_border_rounded,
         label: isFav ? l10n.removeFromFavorites : l10n.addToFavorites,
       ),
       ContextMenuItem(
@@ -209,9 +207,9 @@ class _ArtistDetailViewState extends State<ArtistDetailView> {
     // reales, sin flash de placeholder. El acento también se lee de forma
     // síncrona desde la caché (sin setState: campo directo antes del
     // primer build).
-    final peek = context
-        .read<SearchService>()
-        .peekArtistDetail(widget.artist.browseId);
+    final peek = context.read<SearchService>().peekArtistDetail(
+      widget.artist.browseId,
+    );
     if (peek != null) {
       _detail = peek;
       _loading = false;
@@ -368,7 +366,11 @@ class _ArtistDetailViewState extends State<ArtistDetailView> {
     // ruta; nav + miniplayer siguen visibles).
     final album = _openedAlbum;
     if (album != null) {
-      return ArtistAlbumView(album: album, onBack: _back, artistAccent: _accent);
+      return ArtistAlbumView(
+        album: album,
+        onBack: _back,
+        artistAccent: _accent,
+      );
     }
 
     // Fondo con el acento extraído de la imagen (lerp 0.30, igual que el
@@ -466,8 +468,9 @@ class _ArtistDetailViewState extends State<ArtistDetailView> {
                         Row(
                           children: [
                             FilledButton.icon(
-                              onPressed:
-                                  (loading || tracks.isEmpty) ? null : _playAll,
+                              onPressed: (loading || tracks.isEmpty)
+                                  ? null
+                                  : _playAll,
                               style: FilledButton.styleFrom(
                                 disabledBackgroundColor: _accent,
                                 disabledForegroundColor: onAccent.withValues(
@@ -565,7 +568,8 @@ class _ArtistDetailViewState extends State<ArtistDetailView> {
         children: [
           NotificationListener<ScrollNotification>(
             onNotification: (n) {
-              final visible = n.metrics.pixels >
+              final visible =
+                  n.metrics.pixels >
                   (expandedH - 90).clamp(0.0, double.infinity);
               if (visible != _showArtistTitle) {
                 setState(() => _showArtistTitle = visible);
@@ -573,37 +577,37 @@ class _ArtistDetailViewState extends State<ArtistDetailView> {
               return false;
             },
             child: CustomScrollView(
-            physics: const CappedBouncingScrollPhysics(
-              parent: AlwaysScrollableScrollPhysics(),
-            ),
-            slivers: [
-              // ── Header FULL ARTWORK (como la playlist detail) ──────
-              // SIN pin: el header se va entero al scrollear y nunca se
-              // genera una appbar colapsada (el back flotante es un overlay
-              // externo al scroll, igual que la playlist detail).
-              SliverAppBar(
-                expandedHeight: expandedH,
-                pinned: false,
-                floating: false,
-                snap: false,
-                stretch: true,
-                stretchTriggerOffset: 60,
-                backgroundColor: Colors.transparent,
-                elevation: 0,
-                automaticallyImplyLeading: false,
-                flexibleSpace: FlexibleSpaceBar(
-                  collapseMode: CollapseMode.pin,
-                  stretchModes: const [
-                    StretchMode.zoomBackground,
-                    StretchMode.blurBackground,
-                  ],
-                  background: _FullArtHeader(
-                    detail: detail,
-                    loading: loading,
-                    bgColor: bgColor,
+              physics: const CappedBouncingScrollPhysics(
+                parent: AlwaysScrollableScrollPhysics(),
+              ),
+              slivers: [
+                // ── Header FULL ARTWORK (como la playlist detail) ──────
+                // SIN pin: el header se va entero al scrollear y nunca se
+                // genera una appbar colapsada (el back flotante es un overlay
+                // externo al scroll, igual que la playlist detail).
+                SliverAppBar(
+                  expandedHeight: expandedH,
+                  pinned: false,
+                  floating: false,
+                  snap: false,
+                  stretch: true,
+                  stretchTriggerOffset: 60,
+                  backgroundColor: Colors.transparent,
+                  elevation: 0,
+                  automaticallyImplyLeading: false,
+                  flexibleSpace: FlexibleSpaceBar(
+                    collapseMode: CollapseMode.pin,
+                    stretchModes: const [
+                      StretchMode.zoomBackground,
+                      StretchMode.blurBackground,
+                    ],
+                    background: _FullArtHeader(
+                      detail: detail,
+                      loading: loading,
+                      bgColor: bgColor,
+                    ),
                   ),
                 ),
-              ),
                 // ── Info + acciones ─────────────────────────────────────
                 SliverToBoxAdapter(
                   child: Padding(
@@ -701,8 +705,13 @@ class _ArtistDetailViewState extends State<ArtistDetailView> {
                       final r = detail.tracks[i];
                       final track = r.toTrack();
                       return GestureDetector(
-                        onSecondaryTapUp: (d) =>
-                            unawaited(_showTrackMenuShared(context, track, d.globalPosition)),
+                        onSecondaryTapUp: (d) => unawaited(
+                          _showTrackMenuShared(
+                            context,
+                            track,
+                            d.globalPosition,
+                          ),
+                        ),
                         child: TrackTile(
                           track: track,
                           // Reproducciones de la canción ("1.2M plays").
@@ -718,50 +727,50 @@ class _ArtistDetailViewState extends State<ArtistDetailView> {
                   ..._albumSections(
                     detail,
                   ).map((w) => SliverToBoxAdapter(child: w)),
-                  const SliverToBoxAdapter(
-                    child: SizedBox(height: 24),
+                  SliverToBoxAdapter(
+                    child: SizedBox(height: mobileScrollClearance(context)),
                   ),
                 ],
               ],
             ),
-            ),
-            // Header flotante SIEMPRE visible (overlay externo al scroll,
-            // como la playlist detail): back + nombre del canal cuando el
-            // hero salió de pantalla.
-            Positioned(
-              top: 0,
-              left: 0,
-              right: 0,
-              child: SafeArea(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-                  child: Row(
-                    children: [
-                      _floatingCircleBtn(context),
-                      Expanded(
-                        child: AnimatedOpacity(
-                          opacity: _showArtistTitle ? 1 : 0,
-                          duration: const Duration(milliseconds: 180),
-                          child: Text(
-                            name,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            textAlign: TextAlign.center,
-                            style: theme.textTheme.titleMedium?.copyWith(
-                              fontWeight: FontWeight.w700,
-                            ),
+          ),
+          // Header flotante SIEMPRE visible (overlay externo al scroll,
+          // como la playlist detail): back + nombre del canal cuando el
+          // hero salió de pantalla.
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            child: SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                child: Row(
+                  children: [
+                    _floatingCircleBtn(context),
+                    Expanded(
+                      child: AnimatedOpacity(
+                        opacity: _showArtistTitle ? 1 : 0,
+                        duration: const Duration(milliseconds: 180),
+                        child: Text(
+                          name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.center,
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w700,
                           ),
                         ),
                       ),
-                      // Simetría con el back (40dp invisible).
-                      const SizedBox(width: 40),
-                    ],
-                  ),
+                    ),
+                    // Simetría con el back (40dp invisible).
+                    const SizedBox(width: 40),
+                  ],
                 ),
               ),
             ),
-          ],
-        ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -781,43 +790,43 @@ class _ArtistDetailViewState extends State<ArtistDetailView> {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
     Widget section(String title, List<YtmAlbum> items) => Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Padding(
-              padding: EdgeInsets.fromLTRB(sidePad, 20, sidePad, 8),
-              child: Text(
-                title,
-                style: theme.textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: EdgeInsets.fromLTRB(sidePad, 20, sidePad, 8),
+          child: Text(
+            title,
+            style: theme.textTheme.titleMedium?.copyWith(
+              fontWeight: FontWeight.w700,
             ),
-            SizedBox(
-              // Portada 140 + título (1 línea) + año.
-              height: 186,
-              child: _DragScroll(
-                builder: (controller) => ListView.builder(
-                  controller: controller,
-                  scrollDirection: Axis.horizontal,
-                  // Primer card alineado con el avatar: el padding empata
-                  // con el offset del títular de la sección.
-                  padding: EdgeInsets.symmetric(horizontal: sidePad),
-                  itemCount: items.length,
-                  itemBuilder: (context, i) {
-                    final album = items[i];
-                    return Padding(
-                      padding: const EdgeInsets.only(right: 12),
-                      child: _AlbumCard(
-                        album: album,
-                        onTap: () => unawaited(_openAlbum(album)),
-                      ),
-                    );
-                  },
-                ),
-              ),
+          ),
+        ),
+        SizedBox(
+          // Portada 140 + título (1 línea) + año.
+          height: 186,
+          child: _DragScroll(
+            builder: (controller) => ListView.builder(
+              controller: controller,
+              scrollDirection: Axis.horizontal,
+              // Primer card alineado con el avatar: el padding empata
+              // con el offset del títular de la sección.
+              padding: EdgeInsets.symmetric(horizontal: sidePad),
+              itemCount: items.length,
+              itemBuilder: (context, i) {
+                final album = items[i];
+                return Padding(
+                  padding: const EdgeInsets.only(right: 12),
+                  child: _AlbumCard(
+                    album: album,
+                    onTap: () => unawaited(_openAlbum(album)),
+                  ),
+                );
+              },
             ),
-          ],
-        );
+          ),
+        ),
+      ],
+    );
     return [
       if (albums.isNotEmpty) section(l10n.artistAlbums, albums),
       if (singles.isNotEmpty) section(l10n.artistSingles, singles),
@@ -836,11 +845,7 @@ class _ArtistDetailViewState extends State<ArtistDetailView> {
         shape: BoxShape.circle,
       ),
       child: IconButton(
-        icon: Icon(
-          Icons.arrow_back_rounded,
-          size: 20,
-          color: _onColor(accent),
-        ),
+        icon: Icon(Icons.arrow_back_rounded, size: 20, color: _onColor(accent)),
         onPressed: _back,
         padding: EdgeInsets.zero,
       ),
@@ -1068,8 +1073,7 @@ class _ArtistAlbumViewState extends State<ArtistAlbumView> {
     super.initState();
     // Lecturas SÍNCRONAS antes del primer frame: sin flash flat ↔
     // full-bleed ni acento por defecto (el async corregía ~1 frame después).
-    _fullBleed =
-        context.read<SettingsStore>().flatPlaylistHeaderCache ?? false;
+    _fullBleed = context.read<SettingsStore>().flatPlaylistHeaderCache ?? false;
     final url = widget.album.thumbnailUrl;
     if (url != null && url.isNotEmpty) {
       _accent = context.read<PaletteCacheStore>().get(url);
@@ -1082,9 +1086,9 @@ class _ArtistAlbumViewState extends State<ArtistAlbumView> {
   /// Lee el estado del corazón (best-effort: si falla, sin guardar).
   Future<void> _loadSaved() async {
     try {
-      final saved = await context
-          .read<AppDatabase>()
-          .isAlbumSaved(widget.album.playlistId);
+      final saved = await context.read<AppDatabase>().isAlbumSaved(
+        widget.album.playlistId,
+      );
       if (!mounted) return;
       setState(() => _saved = saved);
     } catch (_) {
@@ -1117,16 +1121,14 @@ class _ArtistAlbumViewState extends State<ArtistAlbumView> {
   /// playlist detail).
   void _toggleHeaderStyle() {
     setState(() => _fullBleed = !_fullBleed);
-    unawaited(
-      context.read<SettingsStore>().saveFlatPlaylistHeader(_fullBleed),
-    );
+    unawaited(context.read<SettingsStore>().saveFlatPlaylistHeader(_fullBleed));
   }
 
   Future<void> _load() async {
     try {
-      final tracks = await context
-          .read<SearchService>()
-          .fetchAlbumTracks(widget.album.playlistId);
+      final tracks = await context.read<SearchService>().fetchAlbumTracks(
+        widget.album.playlistId,
+      );
       if (!mounted) return;
       setState(() => _tracks = tracks);
       // El acento depende de la portada; si la recarga la actualizó.
@@ -1141,9 +1143,9 @@ class _ArtistAlbumViewState extends State<ArtistAlbumView> {
   Future<void> _reload() async {
     setState(() => _tracks = null);
     try {
-      final tracks = await context
-          .read<SearchService>()
-          .reloadAlbumTracks(widget.album.playlistId);
+      final tracks = await context.read<SearchService>().reloadAlbumTracks(
+        widget.album.playlistId,
+      );
       if (!mounted) return;
       setState(() => _tracks = tracks);
       unawaited(_extractAccent());
@@ -1211,15 +1213,13 @@ class _ArtistAlbumViewState extends State<ArtistAlbumView> {
         Color.lerp(theme.colorScheme.surface, accent, 0.55) ??
         theme.colorScheme.surface;
     // Fondo full-bleed (estilo playlist por defecto): lerp 0.30.
-    final Color bleedColor = Color.lerp(
-          theme.colorScheme.surfaceContainerHighest,
-          accent,
-          0.30,
-        ) ??
+    final Color bleedColor =
+        Color.lerp(theme.colorScheme.surfaceContainerHighest, accent, 0.30) ??
         theme.colorScheme.surface;
     final bool fullBleed = _fullBleed;
     final Color bgColor = fullBleed ? bleedColor : flatColor;
-    final double expandedH = MediaQuery.sizeOf(context).width * (fullBleed ? 1.0 : 0.95);
+    final double expandedH =
+        MediaQuery.sizeOf(context).width * (fullBleed ? 1.0 : 0.95);
     // Umbral del título de scroll: justo antes de que el hero salga.
     final double titleThreshold = (expandedH - 90).clamp(0.0, double.infinity);
 
@@ -1259,10 +1259,7 @@ class _ArtistAlbumViewState extends State<ArtistAlbumView> {
                             )
                           : ColoredBox(
                               color: theme.colorScheme.surfaceContainerHigh,
-                              child: const Icon(
-                                Icons.album_rounded,
-                                size: 72,
-                              ),
+                              child: const Icon(Icons.album_rounded, size: 72),
                             ),
                     ),
                   ),
@@ -1295,9 +1292,7 @@ class _ArtistAlbumViewState extends State<ArtistAlbumView> {
                         // Placeholder '—' mientras llega el tracklist: sin
                         // flash 0 canciones → real.
                         Text(
-                          tracks == null
-                              ? '—'
-                              : l10n.songCount(tracks.length),
+                          tracks == null ? '—' : l10n.songCount(tracks.length),
                           style: dtheme.textTheme.bodySmall?.copyWith(
                             color: dtheme.colorScheme.onSurfaceVariant,
                           ),
@@ -1306,22 +1301,21 @@ class _ArtistAlbumViewState extends State<ArtistAlbumView> {
                         Row(
                           children: [
                             FilledButton.icon(
-                              onPressed:
-                                  (tracks == null || tracks.isEmpty)
+                              onPressed: (tracks == null || tracks.isEmpty)
                                   ? null
                                   : _playAll,
                               // Colores fijos en disabled: sin flash
                               // desactivado → activo al entrar.
                               style: FilledButton.styleFrom(
                                 disabledBackgroundColor: accent,
-                                disabledForegroundColor: _onColor(accent)
-                                    .withValues(alpha: 0.6),
+                                disabledForegroundColor: _onColor(
+                                  accent,
+                                ).withValues(alpha: 0.6),
                                 // Densidad estándar explícita: el tema usa
                                 // la adaptativa (compact en desktop, −8px)
                                 // y encogía SOLO este botón.
                                 visualDensity: VisualDensity.standard,
-                                tapTargetSize:
-                                    MaterialTapTargetSize.shrinkWrap,
+                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                                 minimumSize: const Size(0, 44),
                               ),
                               icon: const Icon(Icons.play_arrow_rounded),
@@ -1329,8 +1323,7 @@ class _ArtistAlbumViewState extends State<ArtistAlbumView> {
                             ),
                             const SizedBox(width: 12),
                             FilledButton.icon(
-                              onPressed:
-                                  (tracks == null || tracks.isEmpty)
+                              onPressed: (tracks == null || tracks.isEmpty)
                                   ? null
                                   : _playShuffled,
                               style: FilledButton.styleFrom(
@@ -1344,8 +1337,7 @@ class _ArtistAlbumViewState extends State<ArtistAlbumView> {
                                   _accent ?? Colors.white,
                                 ).withValues(alpha: 0.6),
                                 visualDensity: VisualDensity.standard,
-                                tapTargetSize:
-                                    MaterialTapTargetSize.shrinkWrap,
+                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                                 minimumSize: const Size(0, 44),
                               ),
                               icon: const Icon(Icons.shuffle_rounded),
@@ -1384,13 +1376,23 @@ class _ArtistAlbumViewState extends State<ArtistAlbumView> {
                   : tracks.isEmpty
                   ? Center(child: Text(l10n.searchNoResults))
                   : ListView.builder(
-                      padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+                      padding: EdgeInsets.fromLTRB(
+                        12,
+                        8,
+                        12,
+                        mobileScrollClearance(context),
+                      ),
                       itemCount: tracks.length,
                       itemBuilder: (context, i) {
                         final track = tracks[i];
                         return GestureDetector(
-                          onSecondaryTapUp: (d) =>
-                              unawaited(_showTrackMenuShared(context, track, d.globalPosition)),
+                          onSecondaryTapUp: (d) => unawaited(
+                            _showTrackMenuShared(
+                              context,
+                              track,
+                              d.globalPosition,
+                            ),
+                          ),
                           child: TrackTile(
                             track: track,
                             onPlay: () => unawaited(
@@ -1480,163 +1482,174 @@ class _ArtistAlbumViewState extends State<ArtistAlbumView> {
               return false;
             },
             child: CustomScrollView(
-            physics: const CappedBouncingScrollPhysics(
-              parent: AlwaysScrollableScrollPhysics(),
-            ),
-            slivers: [
-              // ── Header: SOLO portada (idéntico al flat de playlist) ──
-              SliverAppBar(
-                expandedHeight: expandedH,
-                pinned: false,
-                floating: false,
-                snap: false,
-                stretch: true,
-                stretchTriggerOffset: 60,
-                backgroundColor: Colors.transparent,
-                elevation: 0,
-                automaticallyImplyLeading: false,
-                flexibleSpace: FlexibleSpaceBar(
-                  collapseMode: CollapseMode.pin,
-                  stretchModes: const [
-                    StretchMode.zoomBackground,
-                    StretchMode.blurBackground,
-                  ],
-                  background: fullBleed
-                      // Estilo "portada completa": imagen a TODO EL ALTO con
-                      // degradado que funde al fondo (mismos stops que la
-                      // playlist full-bleed).
-                      ? Stack(
-                          fit: StackFit.expand,
-                          children: [
-                            if (widget.album.thumbnailUrl?.isNotEmpty ?? false)
-                              CoverImage(
-                                source: widget.album.thumbnailUrl,
-                                fit: BoxFit.cover,
-                                cacheWidth: 1200,
-                                fallback: ColoredBox(color: bgColor),
-                              )
-                            else
-                              ColoredBox(color: bgColor),
-                            DecoratedBox(
-                              decoration: BoxDecoration(
-                                gradient: LinearGradient(
-                                  begin: Alignment.topCenter,
-                                  end: Alignment.bottomCenter,
-                                  colors: [
-                                    Colors.black.withValues(alpha: 0.18),
-                                    Colors.transparent,
-                                    bgColor.withValues(alpha: 0.75),
-                                    bgColor,
-                                  ],
-                                  stops: const [0.0, 0.38, 0.78, 1.0],
+              physics: const CappedBouncingScrollPhysics(
+                parent: AlwaysScrollableScrollPhysics(),
+              ),
+              slivers: [
+                // ── Header: SOLO portada (idéntico al flat de playlist) ──
+                SliverAppBar(
+                  expandedHeight: expandedH,
+                  pinned: false,
+                  floating: false,
+                  snap: false,
+                  stretch: true,
+                  stretchTriggerOffset: 60,
+                  backgroundColor: Colors.transparent,
+                  elevation: 0,
+                  automaticallyImplyLeading: false,
+                  flexibleSpace: FlexibleSpaceBar(
+                    collapseMode: CollapseMode.pin,
+                    stretchModes: const [
+                      StretchMode.zoomBackground,
+                      StretchMode.blurBackground,
+                    ],
+                    background: fullBleed
+                        // Estilo "portada completa": imagen a TODO EL ALTO con
+                        // degradado que funde al fondo (mismos stops que la
+                        // playlist full-bleed).
+                        ? Stack(
+                            fit: StackFit.expand,
+                            children: [
+                              if (widget.album.thumbnailUrl?.isNotEmpty ??
+                                  false)
+                                CoverImage(
+                                  source: widget.album.thumbnailUrl,
+                                  fit: BoxFit.cover,
+                                  cacheWidth: 1200,
+                                  fallback: ColoredBox(color: bgColor),
+                                )
+                              else
+                                ColoredBox(color: bgColor),
+                              DecoratedBox(
+                                decoration: BoxDecoration(
+                                  gradient: LinearGradient(
+                                    begin: Alignment.topCenter,
+                                    end: Alignment.bottomCenter,
+                                    colors: [
+                                      Colors.black.withValues(alpha: 0.18),
+                                      Colors.transparent,
+                                      bgColor.withValues(alpha: 0.75),
+                                      bgColor,
+                                    ],
+                                    stops: const [0.0, 0.38, 0.78, 1.0],
+                                  ),
                                 ),
                               ),
-                            ),
-                          ],
-                        )
-                      // Estilo "acento plano": portada 1:1 centrada bajo
-                      // los controles (idéntico al flat de playlist).
-                      : Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      ColoredBox(color: flatColor),
-                      if (widget.album.thumbnailUrl?.isNotEmpty ?? false)
-                        Padding(
-                          // Igual que playlist flat: la portada nace DEBAJO
-                          // de los controles flotantes (top 110).
-                          padding: const EdgeInsets.only(top: 110),
-                          child: Center(
-                            child: FractionallySizedBox(
-                              widthFactor: 0.6,
-                              alignment: Alignment.topCenter,
-                              child: AspectRatio(
-                                aspectRatio: 1,
-                                child: ClipRRect(
-                                  borderRadius: BorderRadius.circular(18),
-                                  child: CoverImage(
-                                    source: widget.album.thumbnailUrl,
-                                    fit: BoxFit.cover,
-                                    cacheWidth: 900,
-                                    fallback: Container(
-                                      color: Colors.black26,
-                                      child: const Center(
-                                        child: Icon(
-                                          Icons.album_rounded,
-                                          size: 80,
+                            ],
+                          )
+                        // Estilo "acento plano": portada 1:1 centrada bajo
+                        // los controles (idéntico al flat de playlist).
+                        : Stack(
+                            fit: StackFit.expand,
+                            children: [
+                              ColoredBox(color: flatColor),
+                              if (widget.album.thumbnailUrl?.isNotEmpty ??
+                                  false)
+                                Padding(
+                                  // Igual que playlist flat: la portada nace DEBAJO
+                                  // de los controles flotantes (top 110).
+                                  padding: const EdgeInsets.only(top: 110),
+                                  child: Center(
+                                    child: FractionallySizedBox(
+                                      widthFactor: 0.6,
+                                      alignment: Alignment.topCenter,
+                                      child: AspectRatio(
+                                        aspectRatio: 1,
+                                        child: ClipRRect(
+                                          borderRadius: BorderRadius.circular(
+                                            18,
+                                          ),
+                                          child: CoverImage(
+                                            source: widget.album.thumbnailUrl,
+                                            fit: BoxFit.cover,
+                                            cacheWidth: 900,
+                                            fallback: Container(
+                                              color: Colors.black26,
+                                              child: const Center(
+                                                child: Icon(
+                                                  Icons.album_rounded,
+                                                  size: 80,
+                                                ),
+                                              ),
+                                            ),
+                                          ),
                                         ),
                                       ),
                                     ),
                                   ),
+                                )
+                              else
+                                const Center(
+                                  child: Icon(Icons.album_rounded, size: 120),
                                 ),
+                            ],
+                          ),
+                  ),
+                ),
+                // ── Info + acciones (mismo padding que la playlist) ──────
+                SliverToBoxAdapter(child: _albumInfo(theme, l10n, buttonRow)),
+                if (tracks == null)
+                  const SliverFillRemaining(child: SizedBox.shrink())
+                else if (tracks.isEmpty)
+                  SliverFillRemaining(
+                    child: Center(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.album_rounded,
+                            size: 48,
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                          const SizedBox(height: 12),
+                          Text(l10n.searchNoResults),
+                          const SizedBox(height: 12),
+                          FilledButton(
+                            onPressed: _load,
+                            style: FilledButton.styleFrom(
+                              backgroundColor: accent,
+                              foregroundColor: _onColor(accent),
+                            ),
+                            child: Text(l10n.retry),
+                          ),
+                        ],
+                      ),
+                    ),
+                  )
+                else
+                  // Lista con el MISMO padding que la playlist móvil.
+                  SliverPadding(
+                    padding: EdgeInsets.only(
+                      bottom: mobileScrollClearance(context),
+                    ),
+                    sliver: SliverList.builder(
+                      itemCount: tracks.length,
+                      itemBuilder: (context, i) {
+                        final track = tracks[i];
+                        return GestureDetector(
+                          onSecondaryTapUp: (d) => unawaited(
+                            _showTrackMenuShared(
+                              context,
+                              track,
+                              d.globalPosition,
+                            ),
+                          ),
+                          child: TrackTile(
+                            track: track,
+                            onPlay: () => unawaited(
+                              context.read<PlayerService>().playQueue(
+                                tracks,
+                                startIndex: i,
                               ),
                             ),
+                            onAddToPlaylist: () =>
+                                showAddToPlaylistDialog(context, track),
                           ),
-                        )
-                      else
-                        const Center(
-                          child: Icon(Icons.album_rounded, size: 120),
-                        ),
-                    ],
-                  ),
-                ),
-              ),
-              // ── Info + acciones (mismo padding que la playlist) ──────
-              SliverToBoxAdapter(child: _albumInfo(theme, l10n, buttonRow)),
-              if (tracks == null)
-                const SliverFillRemaining(child: SizedBox.shrink())
-              else if (tracks.isEmpty)
-                SliverFillRemaining(
-                  child: Center(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.album_rounded,
-                          size: 48,
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
-                        const SizedBox(height: 12),
-                        Text(l10n.searchNoResults),
-                        const SizedBox(height: 12),
-                        FilledButton(
-                          onPressed: _load,
-                          style: FilledButton.styleFrom(
-                            backgroundColor: accent,
-                            foregroundColor: _onColor(accent),
-                          ),
-                          child: Text(l10n.retry),
-                        ),
-                      ],
+                        );
+                      },
                     ),
                   ),
-                )
-              else
-                // Lista con el MISMO padding que la playlist móvil.
-                SliverPadding(
-                  padding: const EdgeInsets.only(bottom: 100),
-                  sliver: SliverList.builder(
-                    itemCount: tracks.length,
-                    itemBuilder: (context, i) {
-                      final track = tracks[i];
-                      return GestureDetector(
-                        onSecondaryTapUp: (d) =>
-                            unawaited(_showTrackMenuShared(context, track, d.globalPosition)),
-                        child: TrackTile(
-                          track: track,
-                          onPlay: () => unawaited(
-                            context.read<PlayerService>().playQueue(
-                              tracks,
-                              startIndex: i,
-                            ),
-                          ),
-                          onAddToPlaylist: () =>
-                              showAddToPlaylistDialog(context, track),
-                        ),
-                      );
-                    },
-                  ),
-                ),
-            ],
+              ],
             ),
           ),
           // ── Controles flotantes EXTERNOS al scroll (como playlist) ───
@@ -1941,10 +1954,9 @@ class _DragScrollState extends State<_DragScroll> {
     if (!_controller.hasClients) return;
     final pos = _controller.position;
     if (!pos.hasContentDimensions) return;
-    pos.jumpTo((pos.pixels + delta).clamp(
-      pos.minScrollExtent,
-      pos.maxScrollExtent,
-    ));
+    pos.jumpTo(
+      (pos.pixels + delta).clamp(pos.minScrollExtent, pos.maxScrollExtent),
+    );
   }
 
   @override

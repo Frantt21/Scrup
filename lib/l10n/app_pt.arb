@@ -328,5 +328,11 @@
   "settingsShortcuts": "Atalhos",
   "settingsAccount": "Conta",
   "signOutHint": "Termine a sessão neste dispositivo.",
-  "accountNotSignedIn": "Nenhuma sessão iniciada."
+  "accountNotSignedIn": "Nenhuma sessão iniciada.",
+  "playlistAccentBackground": "Fundo com cor de destaque",
+  "playlistAccentBackgroundHint": "Colore o fundo do detalhe com a cor da capa. Desative para usar fundo preto e manter os botões com destaque.",
+  "fullscreenBackdrop": "Fundo em tela cheia",
+  "fullscreenBackdropHint": "Estilo do fundo do reprodutor em tela cheia.",
+  "fullscreenBackdropLiquid": "Líquido",
+  "fullscreenBackdropSpectrum": "Espectro"
 }

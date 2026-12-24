@@ -25,6 +25,18 @@ import '../../services/palette_cache_store.dart';
 const double kPlayerOverlayInset = 104;
 const double kPlayerClearance = 88;
 
+/// Altura reservada por la nav móvil: 70 de la fila + el inset inferior del
+/// sistema (hasta 48). Mantener en sync con el layout de app_shell.
+const double kMobileNavBarHeight = 70;
+
+double mobileNavBarHeight(BuildContext context) =>
+    kMobileNavBarHeight + MediaQuery.paddingOf(context).bottom.clamp(0.0, 48.0);
+
+/// Padding inferior para contenido scrolleable móvil: deja el último item
+/// por encima de la nav con un pequeño respiro.
+double mobileScrollClearance(BuildContext context) =>
+    mobileNavBarHeight(context) + 16;
+
 /// Floating glass player bar with progress, controls and volume.
 class PlayerBar extends StatefulWidget {
   final bool queueOpen;
@@ -88,7 +100,11 @@ class _PlayerBarState extends State<PlayerBar>
         if (t == null) {
           _nullTrackTimer?.cancel();
           _nullTrackTimer = Timer(const Duration(milliseconds: 80), () {
-            if (mounted) setState(() { _track = null; _dragValue = null; });
+            if (mounted)
+              setState(() {
+                _track = null;
+                _dragValue = null;
+              });
           });
           return;
         }
@@ -175,9 +191,7 @@ class _PlayerBarState extends State<PlayerBar>
           icon: _isFavorite
               ? Icons.favorite_rounded
               : Icons.favorite_border_rounded,
-          label: _isFavorite
-              ? l10n.removeFromFavorites
-              : l10n.addToFavorites,
+          label: _isFavorite ? l10n.removeFromFavorites : l10n.addToFavorites,
         ),
         ContextMenuItem(
           value: 'edit',
@@ -274,9 +288,9 @@ class _PlayerBarState extends State<PlayerBar>
     var name = track.artist;
     if (channelId == null || channelId.isEmpty) {
       try {
-        final owner = await context
-            .read<SearchService>()
-            .fetchTrackChannel(track.id.trim());
+        final owner = await context.read<SearchService>().fetchTrackChannel(
+          track.id.trim(),
+        );
         if (!mounted) return;
         channelId = owner?.$1;
         final resolvedName = owner?.$2;
@@ -327,8 +341,7 @@ class _PlayerBarState extends State<PlayerBar>
     // Fondo PLANO de acento (mismo lenguaje que el player expandido de
     // Android) con contenido en contraste automático (negro sobre acentos
     // claros, blanco sobre oscuros).
-    final accent =
-        themeController.accentColor ?? theme.colorScheme.primary;
+    final accent = themeController.accentColor ?? theme.colorScheme.primary;
     final onAccent = ArtworkPaletteService.prefersBlackInk(accent)
         ? Colors.black
         : Colors.white;
@@ -521,9 +534,7 @@ class _PlayerBarState extends State<PlayerBar>
           AppLocalizations.of(context).nothingPlaying,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: theme.textTheme.bodySmall?.copyWith(
-            color: mutedAccent,
-          ),
+          style: theme.textTheme.bodySmall?.copyWith(color: mutedAccent),
         ),
       );
     }
@@ -798,7 +809,11 @@ class _PlayerBarState extends State<PlayerBar>
             ),
             Tooltip(
               message: l10n.audioOutput,
-              child: _VolumeSection(player: player, muted: mutedAccent, onAccent: onAccent),
+              child: _VolumeSection(
+                player: player,
+                muted: mutedAccent,
+                onAccent: onAccent,
+              ),
             ),
           ],
         ),
@@ -816,7 +831,11 @@ class _VolumeSection extends StatefulWidget {
   /// en hover.
   final Color? onAccent;
 
-  const _VolumeSection({required this.player, required this.muted, this.onAccent});
+  const _VolumeSection({
+    required this.player,
+    required this.muted,
+    this.onAccent,
+  });
 
   @override
   State<_VolumeSection> createState() => _VolumeSectionState();
@@ -860,9 +879,11 @@ class _VolumeSectionState extends State<_VolumeSection> {
           child: Row(
             children: [
               if (selected)
-                Icon(Icons.check_rounded,
-                    size: 16,
-                    color: Theme.of(anchorContext).colorScheme.primary)
+                Icon(
+                  Icons.check_rounded,
+                  size: 16,
+                  color: Theme.of(anchorContext).colorScheme.primary,
+                )
               else
                 const SizedBox(width: 16),
               const SizedBox(width: 8),
@@ -871,8 +892,7 @@ class _VolumeSectionState extends State<_VolumeSection> {
                   label,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontWeight:
-                        selected ? FontWeight.w600 : FontWeight.normal,
+                    fontWeight: selected ? FontWeight.w600 : FontWeight.normal,
                   ),
                 ),
               ),
@@ -900,9 +920,7 @@ class _VolumeSectionState extends State<_VolumeSection> {
       builder: (context, vol, _) {
         final icon = vol <= 0
             ? Icons.volume_off_rounded
-            : (vol < 0.5
-                  ? Icons.volume_down_rounded
-                  : Icons.volume_up_rounded);
+            : (vol < 0.5 ? Icons.volume_down_rounded : Icons.volume_up_rounded);
         return Row(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -910,10 +928,7 @@ class _VolumeSectionState extends State<_VolumeSection> {
             // atenuar: negro/blanco según el acento).
             IconButton(
               icon: Icon(icon, size: 20),
-              constraints: const BoxConstraints.tightFor(
-                width: 34,
-                height: 40,
-              ),
+              constraints: const BoxConstraints.tightFor(width: 34, height: 40),
               padding: EdgeInsets.zero,
               color: widget.onAccent ?? widget.muted,
               tooltip: vol <= 0 ? l10n.unmute : l10n.mute,
@@ -955,9 +970,10 @@ class _VolumeSectionState extends State<_VolumeSection> {
                   // Contraste sobre el fondo de acento del player.
                   activeTrackColor:
                       widget.onAccent ?? theme.colorScheme.primary,
-                  inactiveTrackColor: (
-                    widget.onAccent ?? theme.colorScheme.primary
-                  ).withValues(alpha: 0.30),
+                  inactiveTrackColor:
+                      (widget.onAccent ?? theme.colorScheme.primary).withValues(
+                        alpha: 0.30,
+                      ),
                   thumbColor: widget.onAccent ?? theme.colorScheme.primary,
                 ),
                 child: Slider(
@@ -1005,7 +1021,9 @@ class _TileButton extends StatelessWidget {
       opacity: onTap == null ? 0.45 : 1.0,
       child: Material(
         color: color.withValues(alpha: onTap == null ? 0.06 : 0.10),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(radius)),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(radius),
+        ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: onTap,

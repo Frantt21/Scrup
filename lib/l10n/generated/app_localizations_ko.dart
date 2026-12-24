@@ -1149,4 +1149,23 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get accountNotSignedIn => '로그인된 계정이 없습니다.';
+
+  @override
+  String get playlistAccentBackground => '강조색 배경';
+
+  @override
+  String get playlistAccentBackgroundHint =>
+      '재생목록 상세 배경을 커버 색상으로 물들입니다. 끄면 배경은 검게 유지되고 버튼 강조색은 그대로 유지됩니다.';
+
+  @override
+  String get fullscreenBackdrop => '전체 화면 배경';
+
+  @override
+  String get fullscreenBackdropHint => '전체 화면 플레이어의 배경 스타일입니다.';
+
+  @override
+  String get fullscreenBackdropLiquid => '리퀴드';
+
+  @override
+  String get fullscreenBackdropSpectrum => '스펙트럼';
 }

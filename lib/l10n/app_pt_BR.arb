@@ -327,5 +327,11 @@
   "settingsShortcuts": "Atalhos",
   "settingsAccount": "Conta",
   "signOutHint": "Encerre sua sessão neste dispositivo.",
-  "accountNotSignedIn": "Nenhuma conta conectada."
+  "accountNotSignedIn": "Nenhuma conta conectada.",
+  "playlistAccentBackground": "Fundo com cor de destaque",
+  "playlistAccentBackgroundHint": "Colore o fundo dos detalhes da playlist com a cor da capa. Desative para usar fundo preto e manter os botões com destaque.",
+  "fullscreenBackdrop": "Fundo em tela cheia",
+  "fullscreenBackdropHint": "Estilo do fundo do player em tela cheia.",
+  "fullscreenBackdropLiquid": "Líquido",
+  "fullscreenBackdropSpectrum": "Espectro"
 }

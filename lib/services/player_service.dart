@@ -181,6 +181,16 @@ class PlayerService {
   Stream<Track?> get currentTrack => _trackController.stream;
   Stream<String> get errors => _errorController.stream;
 
+  /// Espectro real del audio en reproducción (bandas 0..1, solo desktop).
+  /// Activo únicamente mientras haya oyentes (fondo del fullscreen).
+  Stream<List<double>> get spectrumStream {
+    final player = _player;
+    if (player is AudioSpectrumSource) {
+      return (player as AudioSpectrumSource).spectrumStream;
+    }
+    return const Stream<List<double>>.empty();
+  }
+
   Track? get currentTrackValue => _currentTrack;
   Duration? get durationValue => _lastDuration;
   Duration get positionValue => _lastPosition;
@@ -288,9 +298,7 @@ class PlayerService {
     _listenTracker.flush = (trackId, seconds, playlistId) {
       final cb = onListenChunk;
       if (cb == null) return;
-      unawaited(
-        cb(trackId, seconds, playlistId).catchError((_) {}),
-      );
+      unawaited(cb(trackId, seconds, playlistId).catchError((_) {}));
     };
     _player.positionStream.listen((p) {
       _lastPosition = p;
@@ -531,8 +539,7 @@ class PlayerService {
   double takeSlideDirection() {
     final at = _slideIntentAt;
     final fresh =
-        at != null &&
-        DateTime.now().difference(at) < _slideIntentMaxAge;
+        at != null && DateTime.now().difference(at) < _slideIntentMaxAge;
     final v = _slideIntent.value;
     _slideIntent.value = 0;
     _slideIntentAt = null;
@@ -547,6 +554,7 @@ class PlayerService {
   static const Duration kMinTrackInterval = Duration(milliseconds: 320);
 
   DateTime _lastPlayAt = DateTime(0);
+
   /// Auto-advance diferido cuando el cambio cayó en la ventana de rate-limit (una sola timer: se reemplaza, nunca se acumula).
   Timer? _autoAdvanceTimer;
 
@@ -984,9 +992,7 @@ class PlayerService {
     if (_queueIndex >= 0 &&
         (_queueIndex < _queue.length - 1 ||
             (_queue.isNotEmpty && repeatMode.value == LoopMode.all))) {
-      final target = _queueIndex < _queue.length - 1
-          ? _nextIndex()
-          : 0;
+      final target = _queueIndex < _queue.length - 1 ? _nextIndex() : 0;
       final wait = DateTime.now().difference(_lastPlayAt);
       if (wait < kMinTrackInterval) {
         _scheduleAutoAdvance(target, kMinTrackInterval - wait);
@@ -1106,8 +1112,10 @@ class PlayerService {
     _clearPlaybackState();
     _setPreparing(track);
     final sw = Stopwatch()..start();
-    void lap(String what) =>
-        appLog('PERF', 'playAt $what +${sw.elapsedMilliseconds}ms id=${track.id}');
+    void lap(String what) => appLog(
+      'PERF',
+      'playAt $what +${sw.elapsedMilliseconds}ms id=${track.id}',
+    );
     appLog('TRACK', 'preparing id=${track.id} idx=$index');
     try {
       // Pausa el backend ANTES de resolver la fuente. Obligatorio con just_audio: `playing` NO se resetea en setAudioSource y `play()` retorna anticipado sin emitir si ya estaba sonando → `_playing` quedaría false (UI paused/loading) mientras la nueva pista suena. Al pausar aquí, just_audio emite playing=false y luego open()+play() emite true → estado sincronizado. También corta la pista anterior de inmediato (con media_kit open() ya lo hacía; con just_audio setAudioSource no para la anterior mientras resolve descarga la nueva).
@@ -1282,7 +1290,7 @@ class PlayerService {
     appLog(
       'TRACK',
       'enriched id=${enriched.id} dur=${enriched.duration} '
-      'art=${enriched.thumbnailUrl != original.thumbnailUrl ? 'NEW' : 'same'}',
+          'art=${enriched.thumbnailUrl != original.thumbnailUrl ? 'NEW' : 'same'}',
     );
     _publishTrack(enriched);
     final cb = onEnriched;

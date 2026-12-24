@@ -328,5 +328,11 @@
   "settingsShortcuts": "단축키",
   "settingsAccount": "계정",
   "signOutHint": "이 기기에서 로그아웃합니다.",
-  "accountNotSignedIn": "로그인된 계정이 없습니다."
+  "accountNotSignedIn": "로그인된 계정이 없습니다.",
+  "playlistAccentBackground": "강조색 배경",
+  "playlistAccentBackgroundHint": "재생목록 상세 배경을 커버 색상으로 물들입니다. 끄면 배경은 검게 유지되고 버튼 강조색은 그대로 유지됩니다.",
+  "fullscreenBackdrop": "전체 화면 배경",
+  "fullscreenBackdropHint": "전체 화면 플레이어의 배경 스타일입니다.",
+  "fullscreenBackdropLiquid": "리퀴드",
+  "fullscreenBackdropSpectrum": "스펙트럼"
 }

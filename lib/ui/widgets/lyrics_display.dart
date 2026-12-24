@@ -12,6 +12,13 @@ import '../../l10n/generated/app_localizations.dart';
 import '../../services/artwork_palette_service.dart';
 
 const String kGapMarker = '•••';
+const int _kWordSyncOffsetMs = 150;
+const double _kSweepRatio = 1.6;
+const double _kSweepLead = 0.1;
+const double _kSweepStartFrom = -0.2;
+const double _kSweepStartTo = 1.4;
+const double _kSweepEndFrom = -0.1;
+const double _kSweepEndTo = 1.5;
 
 class LyricsDisplay extends StatefulWidget {
   final SyncedLyrics lyrics;
@@ -184,12 +191,22 @@ class _LyricsDisplayState extends State<LyricsDisplay>
   void didUpdateWidget(LyricsDisplay oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.sweepEnabled != widget.sweepEnabled) _loadSweepSetting();
-    if (oldWidget.lyrics != widget.lyrics) {
-      _itemKeys.clear();
-      for (var i = 0; i < _lines.length; i++) _itemKeys[i] = GlobalKey();
-      if (!_userHasScrolled) _showSyncButton = false;
+    final embeddedChanged = oldWidget.embedded != widget.embedded;
+    final lyricsChanged = oldWidget.lyrics != widget.lyrics;
+    if (embeddedChanged || lyricsChanged) {
+      if (embeddedChanged) {
+        // Cambia el padding del ListView (4/72 embebido vs 200/200 normal):
+        // el offset previo queda fuera de rango y la línea activa salta.
+        _userHasScrolled = false;
+        _lastViewport = -1;
+      }
+      if (lyricsChanged) {
+        _itemKeys.clear();
+        for (var i = 0; i < _lines.length; i++) _itemKeys[i] = GlobalKey();
+        if (!_userHasScrolled) _showSyncButton = false;
+        _loadSweepSetting();
+      }
       _lastAutoScrolledIndex = -1;
-      _loadSweepSetting();
       _onPositionChanged();
       // Al cambiar de letras (upgrade progresivo line→word, búsqueda manual,
       // restore con posición avanzada) se recentra la línea activa con una
@@ -197,7 +214,12 @@ class _LyricsDisplayState extends State<LyricsDisplay>
       // se hacía un snap instantáneo que se veía como un salto al llegar la
       // versión word-by-word.
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted || _userHasScrolled || !_controller.hasClients) return;
+        if (!mounted) return;
+        if (embeddedChanged) {
+          _snapToCurrentLine();
+          return;
+        }
+        if (_userHasScrolled || !_controller.hasClients) return;
         final di = _activeIndex.value;
         if (di < 0) return;
         _lastAutoScrolledIndex = di;
@@ -519,9 +541,18 @@ class _LyricsDisplayState extends State<LyricsDisplay>
                             line.words!.isNotEmpty) {
                           final lastStart =
                               line.words!.last.timestamp.inMilliseconds;
+                          final lastEnd = math.max(
+                            endTime.inMilliseconds,
+                            lastStart + 600,
+                          );
+                          final lastDur = math.max(1, lastEnd - lastStart);
+                          final finishedAt =
+                              lastStart +
+                              (lastDur * (_kSweepRatio - _kSweepLead)).round() -
+                              _kWordSyncOffsetMs;
                           sweepUntilMs = math.max(
                             endTime.inMilliseconds,
-                            lastStart + 800,
+                            finishedAt,
                           );
                         }
                         Widget lineWidget = _KaraokeLine(
@@ -758,10 +789,7 @@ class _KaraokeLineState extends State<_KaraokeLine> {
             ? starts[i + 1]
             : math.max(lineEndMs, starts[i] + 600);
         final we = math.max(rawEnd, starts[i] + 1);
-        for (final piece in words[i].text.trim().split(RegExp(r'\s+'))) {
-          if (piece.isEmpty) continue;
-          toks.add(_LineToken(piece, starts[i], we));
-        }
+        toks.addAll(_splitTimedWord(words[i].text, starts[i], we));
       }
       if (toks.isNotEmpty) {
         _tokens = _LineTokens(toks, true);
@@ -817,14 +845,15 @@ class _KaraokeLineState extends State<_KaraokeLine> {
     final positionNotifier = widget.positionNotifier;
     final tokens = _tokens ?? computeTokens();
 
-    // Las líneas sin sílabas (line-by-line) no dependen de la posición
-    // tick a tick: reconstruirlas a ~30 Hz durante el auto-scroll solo
-    // añade jank y hace vibrar el desplazamiento. Suscribirse al notifier
-    // únicamente cuando hay barrido real (karaoke o gap activo).
+    final currentMs = (positionNotifier.value - offset).inMilliseconds;
+    final sweepingNow =
+        isCurrent ||
+        (sweepUntilMs != null &&
+            currentMs >= startTime.inMilliseconds &&
+            currentMs < sweepUntilMs);
     final needsTicks = isGap
         ? (isCurrent && isSweepEnabled)
-        : (isSweepEnabled && tokens.karaoke);
-    final currentMs = (positionNotifier.value - offset).inMilliseconds;
+        : (isSweepEnabled && tokens.karaoke && sweepingNow);
 
     Widget buildContent(int ms) {
       if (isGap) return _buildDots(baseStyle, ms);
@@ -945,10 +974,7 @@ class _KaraokeLineState extends State<_KaraokeLine> {
             ? starts[i + 1]
             : math.max(lineEndMs, starts[i] + 600);
         final we = math.max(rawEnd, starts[i] + 1);
-        for (final piece in words[i].text.trim().split(RegExp(r'\s+'))) {
-          if (piece.isEmpty) continue;
-          toks.add(_LineToken(piece, starts[i], we));
-        }
+        toks.addAll(_splitTimedWord(words[i].text, starts[i], we));
       }
       if (toks.isNotEmpty) return _LineTokens(toks, true);
     }
@@ -971,22 +997,24 @@ class _KaraokeLineState extends State<_KaraokeLine> {
         final label = tokens[i].text + (i < tokens.length - 1 ? ' ' : '');
         final wStartMs = tokens[i].startMs;
         final wEndMs = tokens[i].endMs;
-        final wordDuration = math.max(1, wEndMs - wStartMs);
-
-        // Progress through this specific token using real timestamps
-        double wordProgress;
-        if (currentMs >= wEndMs) {
-          wordProgress = 1.0;
-        } else if (currentMs <= wStartMs) {
-          wordProgress = 0.0;
-        } else {
-          wordProgress = (currentMs - wStartMs) / wordDuration;
-        }
+        final wordDuration = math.max(1, wEndMs - wStartMs).toDouble();
+        final e = (currentMs + _kWordSyncOffsetMs - wStartMs).toDouble();
+        final sweepDuration = wordDuration * _kSweepRatio;
+        final p = sweepDuration <= 0
+            ? 1.0
+            : ((e + wordDuration * _kSweepLead) / sweepDuration).clamp(
+                0.0,
+                1.0,
+              );
+        final rampStart =
+            _kSweepStartFrom + (_kSweepStartTo - _kSweepStartFrom) * p;
+        final rampEnd = _kSweepEndFrom + (_kSweepEndTo - _kSweepEndFrom) * p;
 
         wordWidgets.add(
           _KaraokeWord(
             word: label,
-            progress: wordProgress.clamp(0.0, 1.0),
+            rampStart: rampStart,
+            rampEnd: rampEnd,
             style: baseStyle,
             activeColor: _activeColor,
             inactiveColor: _inactiveColor,
@@ -1040,33 +1068,104 @@ class _LineToken {
   const _LineToken(this.text, this.startMs, this.endMs);
 }
 
+List<_LineToken> _splitTimedWord(String text, int startMs, int endMs) {
+  final pieces = RegExp(r'\S+').allMatches(text).map((m) => m.group(0)!).toList();
+  if (pieces.isEmpty) return const [];
+  final total = pieces.fold<int>(0, (sum, piece) => sum + piece.runes.length);
+  if (total <= 0) return const [];
+  final duration = math.max(1, endMs - startMs);
+  final tokens = <_LineToken>[];
+  var cursor = 0;
+  for (final piece in pieces) {
+    final n = piece.runes.length;
+    final start = startMs + (duration * cursor / total).round();
+    final end = startMs + (duration * (cursor + n) / total).round();
+    tokens.add(_LineToken(piece, start, math.max(start + 1, end)));
+    cursor += n;
+  }
+  return tokens;
+}
+
 // ─── _KaraokeWord ─────────────────────────────────────────────────────
 
 class _KaraokeWord extends StatelessWidget {
   final String word;
   final double progress;
+  final double? rampStart;
+  final double? rampEnd;
   final TextStyle style;
   final Color activeColor;
   final Color inactiveColor;
 
   const _KaraokeWord({
     required this.word,
-    required this.progress,
+    this.progress = 0.0,
+    this.rampStart,
+    this.rampEnd,
     required this.style,
     required this.activeColor,
     required this.inactiveColor,
-  });
+  }) : assert((rampStart == null) == (rampEnd == null));
 
   @override
   Widget build(BuildContext context) {
     countBuild('karaokeWord');
-    if (progress >= 1.0) {
-      return Text(word, style: style.copyWith(color: activeColor));
-    }
-    if (progress <= 0.0) {
-      return Text(word, style: style.copyWith(color: inactiveColor));
+    final rs = rampStart;
+    final re = rampEnd;
+    if (rs != null && re != null) {
+      if (rs >= 1.0) {
+        return Text(word, style: style.copyWith(color: activeColor));
+      }
+      if (re <= 0.0) {
+        return Text(word, style: style.copyWith(color: inactiveColor));
+      }
+      final span = re - rs;
+      Color sample(double x) {
+        final lit = span <= 0
+            ? 1.0
+            : ((re - x) / span).clamp(0.0, 1.0).toDouble();
+        return Color.lerp(inactiveColor, activeColor, lit)!;
+      }
+
+      final stops = <double>[0.0];
+      final colors = <Color>[sample(0.0)];
+      final lo = rs.clamp(0.0, 1.0).toDouble();
+      final hi = re.clamp(0.0, 1.0).toDouble();
+      if (lo > 0.0 && lo < 1.0 && lo != stops.last) {
+        stops.add(lo);
+        colors.add(sample(lo));
+      }
+      if (hi > 0.0 && hi < 1.0 && hi > stops.last) {
+        stops.add(hi);
+        colors.add(sample(hi));
+      }
+      if (stops.last < 1.0) {
+        stops.add(1.0);
+        colors.add(sample(1.0));
+      }
+
+      return ShaderMask(
+        shaderCallback: (rect) {
+          return LinearGradient(
+            colors: colors,
+            stops: stops,
+            begin: Alignment.centerLeft,
+            end: Alignment.centerRight,
+            tileMode: TileMode.clamp,
+          ).createShader(rect);
+        },
+        blendMode: BlendMode.srcIn,
+        child: Text(word, style: style.copyWith(color: Colors.white)),
+      );
     }
 
+    final p = progress.clamp(0.0, 1.0);
+    if (p >= 1.0) {
+      return Text(word, style: style.copyWith(color: activeColor));
+    }
+    if (p <= 0.0) {
+      return Text(word, style: style.copyWith(color: inactiveColor));
+    }
     return ShaderMask(
       shaderCallback: (rect) {
         return LinearGradient(
@@ -1078,9 +1177,9 @@ class _KaraokeWord extends StatelessWidget {
           ],
           stops: [
             0.0,
-            math.max(0.0, progress - 0.15),
-            progress.clamp(0.0, 1.0),
-            math.min(1.0, progress + 0.15),
+            math.max(0.0, p - 0.15),
+            p,
+            math.min(1.0, p + 0.15),
           ],
           begin: Alignment.centerLeft,
           end: Alignment.centerRight,

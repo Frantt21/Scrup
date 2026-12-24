@@ -10,7 +10,8 @@ import '../../l10n/generated/app_localizations.dart';
 import '../theme_controller.dart';
 import '../widgets/artist_avatar.dart';
 import '../widgets/cover_image.dart';
-import '../widgets/player_bar.dart' show kPlayerClearance;
+import '../widgets/player_bar.dart'
+    show kPlayerClearance, mobileScrollClearance;
 import '../widgets/screen_header.dart';
 import '../widgets/segmented_pills.dart';
 import '../../services/artwork_palette_service.dart';
@@ -191,7 +192,8 @@ class _RecapViewState extends State<RecapView> {
     final theme = Theme.of(context);
     final l10n = AppLocalizations.of(context);
     final bool mobile = Binaries.isMobile;
-    final accent = context.watch<ThemeController>().accentColor ??
+    final accent =
+        context.watch<ThemeController>().accentColor ??
         theme.colorScheme.primary;
 
     final Widget body = Material(
@@ -253,7 +255,11 @@ class _RecapViewState extends State<RecapView> {
                 else if (_totalSeconds == 0)
                   _EmptyRecap(theme: theme)
                 else ...[
-                  _TotalCard(theme: theme, accent: accent, seconds: _totalSeconds),
+                  _TotalCard(
+                    theme: theme,
+                    accent: accent,
+                    seconds: _totalSeconds,
+                  ),
                   const SizedBox(height: 20),
                   _TopTracksCard(
                     theme: theme,
@@ -277,8 +283,14 @@ class _RecapViewState extends State<RecapView> {
               ],
             ),
           ),
-          // Clearance del player flotante (desktop).
-          SliverToBoxAdapter(child: SizedBox(height: kPlayerClearance)),
+          // Clearance del player flotante (desktop) o de la nav (móvil).
+          SliverToBoxAdapter(
+            child: SizedBox(
+              height: mobile
+                  ? mobileScrollClearance(context)
+                  : kPlayerClearance,
+            ),
+          ),
         ],
       ),
     );
@@ -340,7 +352,10 @@ class _RangeSwitch extends StatelessWidget {
           onChanged: onChanged,
           items: [
             SegmentedPill(value: _RecapRange.all, label: l10n.recapRangeAll),
-            SegmentedPill(value: _RecapRange.month, label: l10n.recapRangeMonth),
+            SegmentedPill(
+              value: _RecapRange.month,
+              label: l10n.recapRangeMonth,
+            ),
             SegmentedPill(value: _RecapRange.week, label: l10n.recapRangeWeek),
           ],
         ),
@@ -407,8 +422,8 @@ class _RangePill extends StatelessWidget {
           style: theme.textTheme.labelLarge?.copyWith(
             color: selected
                 ? ArtworkPaletteService.prefersBlackInk(accent)
-                    ? Colors.black
-                    : Colors.white
+                      ? Colors.black
+                      : Colors.white
                 : theme.colorScheme.onSurface,
             fontWeight: selected ? FontWeight.w600 : null,
           ),
@@ -458,9 +473,7 @@ class _TotalCard extends StatelessWidget {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  h > 0
-                      ? l10n.recapHoursMinutes(h, m)
-                      : l10n.recapMinutes(m),
+                  h > 0 ? l10n.recapHoursMinutes(h, m) : l10n.recapMinutes(m),
                   style: theme.textTheme.headlineSmall?.copyWith(
                     fontWeight: FontWeight.w800,
                   ),

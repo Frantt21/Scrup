@@ -328,5 +328,11 @@
   "settingsShortcuts": "Горячие клавиши",
   "settingsAccount": "Аккаунт",
   "signOutHint": "Выйдите из аккаунта на этом устройстве.",
-  "accountNotSignedIn": "Нет активного аккаунта."
+  "accountNotSignedIn": "Нет активного аккаунта.",
+  "playlistAccentBackground": "Акцентный фон",
+  "playlistAccentBackgroundHint": "Окрашивает фон плейлиста в цвет обложки. Отключите, чтобы фон стал чёрным, а акцентные кнопки сохранились.",
+  "fullscreenBackdrop": "Фон полноэкранного режима",
+  "fullscreenBackdropHint": "Стиль фона полноэкранного плеера.",
+  "fullscreenBackdropLiquid": "Жидкий",
+  "fullscreenBackdropSpectrum": "Спектр"
 }

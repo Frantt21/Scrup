@@ -13,7 +13,8 @@ import 'artist_detail_view.dart';
 import '../playback.dart';
 import '../playlist_actions.dart';
 import '../widgets/artist_avatar.dart';
-import '../widgets/player_bar.dart' show kPlayerClearance, kPlayerOverlayInset;
+import '../widgets/player_bar.dart'
+    show kPlayerClearance, kPlayerOverlayInset, mobileScrollClearance;
 import '../widgets/segmented_pills.dart';
 import '../widgets/track_tile.dart';
 
@@ -522,7 +523,14 @@ class _SearchViewState extends State<SearchView> {
       // listas no llevan padding horizontal propio — el inset 8 lo pone el
       // TrackTile interno — así los bordes de todas las filas quedan
       // alineados entre screens.
-      padding: const EdgeInsets.fromLTRB(8, 8, 8, kPlayerOverlayInset),
+      padding: EdgeInsets.fromLTRB(
+        8,
+        8,
+        8,
+        Binaries.isMobile
+            ? mobileScrollClearance(context)
+            : kPlayerOverlayInset,
+      ),
       itemCount: _filteredItems.length,
       separatorBuilder: (_, _) => const SizedBox(height: 4),
       itemBuilder: (context, i) {
