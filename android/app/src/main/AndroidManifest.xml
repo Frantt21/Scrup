@@ -53,9 +53,25 @@
               android:name="io.flutter.embedding.android.NormalTheme"
               android:resource="@style/NormalTheme"
               />
+            <!-- app_links gestiona los deep links de auth; desactiva el
+                 enrutado de deep links por defecto de Flutter. -->
+            <meta-data
+              android:name="flutter_deeplinking_enabled"
+              android:value="false"
+              />
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+            <!-- Verificación de correo de Supabase: scrup://auth/callback -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data
+                    android:scheme="scrup"
+                    android:host="auth"
+                    android:pathPrefix="/callback"/>
             </intent-filter>
         </activity>
         <!-- Servicio y receptor de audio_service: notificación de reproducción

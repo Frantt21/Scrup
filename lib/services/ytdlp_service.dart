@@ -155,7 +155,7 @@ class YtDlpService {
       '--progress',
       '--no-mtime',
       '-f',
-      _isAndroid ? 'best' : 'bestaudio/best',
+      'bestaudio/best',
       '-o',
       p.join(outputDir, '%(id)s.%(ext)s'),
       '--print',
@@ -163,6 +163,7 @@ class YtDlpService {
       'https://www.youtube.com/watch?v=$videoId',
     ];
     if (_isAndroid) {
+      args.add('--no-js-runtimes');
       args.add('--no-check-certificates');
       final cookies = Binaries.cookiesPath;
       if (cookies != null) {
@@ -380,6 +381,7 @@ class YtDlpService {
       '-J',
     ];
     if (_isAndroid) {
+      args.add('--no-js-runtimes');
       args.add('--no-check-certificates');
       final cookies = Binaries.cookiesPath;
       if (cookies != null) {
@@ -694,13 +696,11 @@ class YtDlpService {
     );
   }
 
-  // Streaming on Android. From this pipeline every audio-only route (WEB,
-  // tv, android_vr, InnerTube/WEB_REMIX) ends in googlevideo 403: YouTube
-  // PO-token-gates those formats. The MUXED format is NOT gated, so two
-  // muxed resolvers race: an InnerTube muxed URL (one HTTPS POST, ~300ms)
-  // beats yt-dlp's ~9s python boot. Both go through the 1-byte range probe
-  // so a dead URL never reaches the player, and the resolved-URL cache
-  // short-circuits everything when the track was pre-resolved by a search.
+  // Streaming on Android: two resolvers race. InnerTube muxed URL (one
+  // HTTPS POST, ~300ms) vs yt-dlp with --no-js-runtimes and bestaudio/best
+  // (visionos audio-only https formats). Both go through the 1-byte range
+  // probe so a dead URL never reaches the player, and the resolved-URL
+  // cache short-circuits everything when the track was pre-resolved.
   Future<StreamingDownload> _startStreamingAndroid(
     String videoId, {
     required String outputDir,
@@ -1023,7 +1023,7 @@ class YtDlpService {
   /// fire-and-forget:
   ///  1. InnerTube muxed URLs — one POST per video in parallel (~300ms).
   ///  2. yt-dlp batch — ONE python run for all pending ids (~9s total).
-  /// Only muxed URLs are cached: audio-only formats are PO-token gated.
+  /// Resolved audio URLs are cached for fast subsequent playback.
   Future<void> preResolveUrls(List<String> videoIds) async {
     if (!_isAndroid || videoIds.isEmpty) return;
     await _loadUrlCache();
@@ -1070,9 +1070,8 @@ class YtDlpService {
           final args = <String>[
             '--no-playlist',
             '--no-warnings',
-            // Muxed itag 18 first: audio-only formats are PO-token gated and
-            // 22 (720p) triples the download for audio nobody hears.
-            '-f', '18/best',
+            '--no-js-runtimes',
+            '-f', 'bestaudio/best',
             '--get-url',
             '--no-check-certificates',
           ];
@@ -1113,8 +1112,7 @@ class YtDlpService {
       }());
   }
 
-  // yt-dlp --get-url. Returns the MUXED format (-f best): audio-only formats
-  // are PO-token gated (googlevideo answers 403); muxed is not. Cookies are
+  // yt-dlp --get-url with bestaudio/best and no JS runtime. Cookies are
   // passed when bundled (auth-gated videos). Served from the resolved-URL
   // cache when fresh.
   Future<String?> _androidGetUrl(String videoId) async {
@@ -1155,9 +1153,9 @@ class YtDlpService {
       final args = <String>[
         '--no-playlist',
         '--no-warnings',
-        // Muxed itag 18 first (audio-only is PO-token gated; 22 is 720p).
+        '--no-js-runtimes',
         '-f',
-        '18/best',
+        'bestaudio/best',
         '--get-url',
         'https://www.youtube.com/watch?v=$videoId',
         '--no-check-certificates',
@@ -1176,15 +1174,13 @@ class YtDlpService {
     return null;
   }
 
-  // Extracts full track metadata. Uses the android client (~20% faster
-  // than web for metadata only). Do not use for downloads.
+  // Extracts full track metadata. Do not use for downloads.
   Future<Track?> getTrackInfo(String videoId) async {
     final result = await _run([
       '--no-playlist',
       '--no-warnings',
+      if (_isAndroid) '--no-js-runtimes',
       '--skip-download',
-      '--extractor-args',
-      'youtube:player_client=android',
       '-J',
       'https://www.youtube.com/watch?v=$videoId',
     ]);

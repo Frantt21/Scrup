@@ -127,6 +127,15 @@ class ListenSessions extends Table {
   IntColumn get playlistId => integer().nullable()();
   IntColumn get seconds => integer()();
   DateTimeColumn get listenedAt => dateTime()();
+
+  /// Identidad global del chunk para sincronizar el recap sin duplicados.
+  TextColumn get syncId => text().nullable()();
+
+  /// Identidad estable de la playlist en el momento de escuchar (`favorites`
+  /// o `created:<segundos UTC>`), aunque luego se borre o cambie de id local.
+  TextColumn get playlistKey => text().nullable()();
+  TextColumn get playlistName => text().nullable()();
+  TextColumn get playlistCoverUrl => text().nullable()();
 }
 
 // Álbumes (YT Music) guardados con el corazón. Clave: playlistId

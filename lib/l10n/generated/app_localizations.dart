@@ -1842,6 +1842,348 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'Ya tienes la última versión'**
   String get updateUpToDate;
+
+  /// No description provided for @profile.
+  ///
+  /// In es, this message translates to:
+  /// **'Perfil'**
+  String get profile;
+
+  /// No description provided for @login.
+  ///
+  /// In es, this message translates to:
+  /// **'Iniciar sesión'**
+  String get login;
+
+  /// No description provided for @register.
+  ///
+  /// In es, this message translates to:
+  /// **'Crear cuenta'**
+  String get register;
+
+  /// No description provided for @loginTitle.
+  ///
+  /// In es, this message translates to:
+  /// **'Bienvenido de nuevo'**
+  String get loginTitle;
+
+  /// No description provided for @registerTitle.
+  ///
+  /// In es, this message translates to:
+  /// **'Crea tu cuenta'**
+  String get registerTitle;
+
+  /// No description provided for @loginSubtitle.
+  ///
+  /// In es, this message translates to:
+  /// **'Inicia sesión con tu usuario o correo'**
+  String get loginSubtitle;
+
+  /// No description provided for @registerSubtitle.
+  ///
+  /// In es, this message translates to:
+  /// **'Regístrate para sincronizar tu biblioteca y recap'**
+  String get registerSubtitle;
+
+  /// No description provided for @email.
+  ///
+  /// In es, this message translates to:
+  /// **'Correo electrónico'**
+  String get email;
+
+  /// No description provided for @username.
+  ///
+  /// In es, this message translates to:
+  /// **'Usuario'**
+  String get username;
+
+  /// No description provided for @nickname.
+  ///
+  /// In es, this message translates to:
+  /// **'Nickname'**
+  String get nickname;
+
+  /// No description provided for @password.
+  ///
+  /// In es, this message translates to:
+  /// **'Contraseña'**
+  String get password;
+
+  /// No description provided for @confirmPassword.
+  ///
+  /// In es, this message translates to:
+  /// **'Confirmar contraseña'**
+  String get confirmPassword;
+
+  /// No description provided for @identifier.
+  ///
+  /// In es, this message translates to:
+  /// **'Usuario o correo'**
+  String get identifier;
+
+  /// No description provided for @loginAction.
+  ///
+  /// In es, this message translates to:
+  /// **'Entrar'**
+  String get loginAction;
+
+  /// No description provided for @registerAction.
+  ///
+  /// In es, this message translates to:
+  /// **'Crear cuenta'**
+  String get registerAction;
+
+  /// No description provided for @dontHaveAccount.
+  ///
+  /// In es, this message translates to:
+  /// **'¿No tienes cuenta? Regístrate'**
+  String get dontHaveAccount;
+
+  /// No description provided for @alreadyHaveAccount.
+  ///
+  /// In es, this message translates to:
+  /// **'¿Ya tienes cuenta? Inicia sesión'**
+  String get alreadyHaveAccount;
+
+  /// No description provided for @loggingIn.
+  ///
+  /// In es, this message translates to:
+  /// **'Iniciando sesión…'**
+  String get loggingIn;
+
+  /// No description provided for @registering.
+  ///
+  /// In es, this message translates to:
+  /// **'Creando cuenta…'**
+  String get registering;
+
+  /// No description provided for @signOut.
+  ///
+  /// In es, this message translates to:
+  /// **'Cerrar sesión'**
+  String get signOut;
+
+  /// No description provided for @checkEmailToVerify.
+  ///
+  /// In es, this message translates to:
+  /// **'Te enviamos un correo para verificar tu cuenta. Abre el enlace en este dispositivo; al volver se iniciará sesión automáticamente.'**
+  String get checkEmailToVerify;
+
+  /// No description provided for @emailRequired.
+  ///
+  /// In es, this message translates to:
+  /// **'Escribe tu correo'**
+  String get emailRequired;
+
+  /// No description provided for @invalidEmail.
+  ///
+  /// In es, this message translates to:
+  /// **'Correo no válido'**
+  String get invalidEmail;
+
+  /// No description provided for @identifierRequired.
+  ///
+  /// In es, this message translates to:
+  /// **'Escribe tu usuario o correo'**
+  String get identifierRequired;
+
+  /// No description provided for @usernameRequired.
+  ///
+  /// In es, this message translates to:
+  /// **'Escribe un usuario'**
+  String get usernameRequired;
+
+  /// No description provided for @usernameInvalid.
+  ///
+  /// In es, this message translates to:
+  /// **'Usuario: 3-20 caracteres, letras, números o _'**
+  String get usernameInvalid;
+
+  /// No description provided for @nicknameRequired.
+  ///
+  /// In es, this message translates to:
+  /// **'Escribe un nickname'**
+  String get nicknameRequired;
+
+  /// No description provided for @passwordRequired.
+  ///
+  /// In es, this message translates to:
+  /// **'Escribe una contraseña'**
+  String get passwordRequired;
+
+  /// No description provided for @passwordTooShort.
+  ///
+  /// In es, this message translates to:
+  /// **'La contraseña debe tener al menos 8 caracteres'**
+  String get passwordTooShort;
+
+  /// No description provided for @passwordNeedsLetterAndDigit.
+  ///
+  /// In es, this message translates to:
+  /// **'La contraseña debe incluir letras y números'**
+  String get passwordNeedsLetterAndDigit;
+
+  /// No description provided for @passwordsDontMatch.
+  ///
+  /// In es, this message translates to:
+  /// **'Las contraseñas no coinciden'**
+  String get passwordsDontMatch;
+
+  /// No description provided for @confirmPasswordRequired.
+  ///
+  /// In es, this message translates to:
+  /// **'Confirma tu contraseña'**
+  String get confirmPasswordRequired;
+
+  /// No description provided for @invalidCredentials.
+  ///
+  /// In es, this message translates to:
+  /// **'Usuario/correo o contraseña incorrectos'**
+  String get invalidCredentials;
+
+  /// No description provided for @emailNotConfirmed.
+  ///
+  /// In es, this message translates to:
+  /// **'Debes verificar tu correo antes de iniciar sesión'**
+  String get emailNotConfirmed;
+
+  /// No description provided for @resendVerificationEmail.
+  ///
+  /// In es, this message translates to:
+  /// **'Reenviar correo de verificación'**
+  String get resendVerificationEmail;
+
+  /// No description provided for @verificationEmailResent.
+  ///
+  /// In es, this message translates to:
+  /// **'Te reenviamos el correo de verificación. Abre el enlace en este dispositivo; al volver se iniciará sesión automáticamente.'**
+  String get verificationEmailResent;
+
+  /// No description provided for @emailLinkExpired.
+  ///
+  /// In es, this message translates to:
+  /// **'El enlace de verificación no es válido o ha caducado. Solicita uno nuevo.'**
+  String get emailLinkExpired;
+
+  /// No description provided for @emailLinkInvalid.
+  ///
+  /// In es, this message translates to:
+  /// **'No se pudo verificar el correo. Solicita un enlace nuevo.'**
+  String get emailLinkInvalid;
+
+  /// No description provided for @usernameTaken.
+  ///
+  /// In es, this message translates to:
+  /// **'Ese usuario ya está en uso'**
+  String get usernameTaken;
+
+  /// No description provided for @emailTaken.
+  ///
+  /// In es, this message translates to:
+  /// **'Ese correo ya está registrado'**
+  String get emailTaken;
+
+  /// No description provided for @weakPassword.
+  ///
+  /// In es, this message translates to:
+  /// **'La contraseña no cumple los requisitos de seguridad'**
+  String get weakPassword;
+
+  /// No description provided for @rateLimited.
+  ///
+  /// In es, this message translates to:
+  /// **'Demasiados intentos. Espera unos minutos.'**
+  String get rateLimited;
+
+  /// No description provided for @authNotConfigured.
+  ///
+  /// In es, this message translates to:
+  /// **'Supabase no está configurado'**
+  String get authNotConfigured;
+
+  /// No description provided for @authConfigMissingUrl.
+  ///
+  /// In es, this message translates to:
+  /// **'Añade SUPABASE_URL en lib/.env para activar las cuentas.'**
+  String get authConfigMissingUrl;
+
+  /// No description provided for @authConfigMissingKey.
+  ///
+  /// In es, this message translates to:
+  /// **'Añade PUBLISHABLE_KEY en lib/.env.'**
+  String get authConfigMissingKey;
+
+  /// No description provided for @authConfigMissingEnv.
+  ///
+  /// In es, this message translates to:
+  /// **'No se encontró lib/.env.'**
+  String get authConfigMissingEnv;
+
+  /// No description provided for @authNetworkError.
+  ///
+  /// In es, this message translates to:
+  /// **'Sin conexión con el servidor. Inténtalo de nuevo.'**
+  String get authNetworkError;
+
+  /// No description provided for @authUnknownError.
+  ///
+  /// In es, this message translates to:
+  /// **'No se pudo completar la operación'**
+  String get authUnknownError;
+
+  /// No description provided for @profilePlaylists.
+  ///
+  /// In es, this message translates to:
+  /// **'Playlists del usuario'**
+  String get profilePlaylists;
+
+  /// No description provided for @profileNoPlaylists.
+  ///
+  /// In es, this message translates to:
+  /// **'Este usuario aún no tiene playlists'**
+  String get profileNoPlaylists;
+
+  /// No description provided for @profileSyncing.
+  ///
+  /// In es, this message translates to:
+  /// **'Sincronizando…'**
+  String get profileSyncing;
+
+  /// No description provided for @profileSyncFailed.
+  ///
+  /// In es, this message translates to:
+  /// **'Se sincronizará cuando haya conexión'**
+  String get profileSyncFailed;
+
+  /// No description provided for @showPassword.
+  ///
+  /// In es, this message translates to:
+  /// **'Mostrar contraseña'**
+  String get showPassword;
+
+  /// No description provided for @hidePassword.
+  ///
+  /// In es, this message translates to:
+  /// **'Ocultar contraseña'**
+  String get hidePassword;
+
+  /// No description provided for @accountCreated.
+  ///
+  /// In es, this message translates to:
+  /// **'Cuenta creada'**
+  String get accountCreated;
+
+  /// No description provided for @welcomeBack.
+  ///
+  /// In es, this message translates to:
+  /// **'Sesión iniciada'**
+  String get welcomeBack;
+
+  /// No description provided for @profileLastSync.
+  ///
+  /// In es, this message translates to:
+  /// **'Sincronizado: {time}'**
+  String profileLastSync(String time);
 }
 
 class _AppLocalizationsDelegate

@@ -15,6 +15,7 @@ import '../widgets/screen_header.dart';
 import '../widgets/segmented_pills.dart';
 import '../../services/artwork_palette_service.dart';
 import '../../services/search_service.dart';
+import '../../services/user_sync_service.dart';
 
 /// Recap screen: listening stats (all time / last 30 days / last 7 days) —
 /// total listening time, top tracks, top artists and top playlists, all from
@@ -45,11 +46,39 @@ class _RecapViewState extends State<RecapView> {
   Map<String, String?> _artistAvatars = const {};
   Map<String, String> _artistChannels = const {};
   List<RecapPlaylistEntry> _topPlaylists = const [];
+  UserSyncService? _sync;
+  DateTime? _seenSyncedAt;
+  int _loadToken = 0;
 
   @override
   void initState() {
     super.initState();
     _load();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final sync = context.read<UserSyncService>();
+    if (identical(sync, _sync)) return;
+    _sync?.removeListener(_onSyncChanged);
+    _sync = sync;
+    _seenSyncedAt = sync.lastSyncedAt;
+    sync.addListener(_onSyncChanged);
+  }
+
+  void _onSyncChanged() {
+    final sync = _sync;
+    final last = sync?.lastSyncedAt;
+    if (last == null || last == _seenSyncedAt) return;
+    _seenSyncedAt = last;
+    if (mounted) _load(silent: true);
+  }
+
+  @override
+  void dispose() {
+    _sync?.removeListener(_onSyncChanged);
+    super.dispose();
   }
 
   DateTime? get _since {
@@ -63,8 +92,9 @@ class _RecapViewState extends State<RecapView> {
     }
   }
 
-  Future<void> _load() async {
-    setState(() => _loading = true);
+  Future<void> _load({bool silent = false}) async {
+    final token = ++_loadToken;
+    if (!silent) setState(() => _loading = true);
     final db = context.read<AppDatabase>();
     final since = _since;
     final total = await db.totalListenSeconds(since: since);
@@ -72,7 +102,7 @@ class _RecapViewState extends State<RecapView> {
     final artists = await db.topListenedArtists(since: since, limit: 10);
     final playlists = await db.topListenedPlaylists(since: since, limit: 10);
     final avatars = await _avatarsForTracks(tracks);
-    if (!mounted) return;
+    if (!mounted || token != _loadToken) return;
     setState(() {
       _totalSeconds = total;
       _topTracks = tracks;

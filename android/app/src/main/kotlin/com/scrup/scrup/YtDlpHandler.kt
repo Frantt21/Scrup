@@ -18,27 +18,94 @@ import kotlinx.coroutines.withContext
 class YtDlpHandler(private val context: Context) {
     companion object {
         private const val TAG = "YtDlpHandler"
+        private const val UPDATE_CHECK_INTERVAL_MS = 24L * 60L * 60L * 1000L
+        private const val UPDATE_RETRY_INTERVAL_MS = 5L * 60L * 1000L
+        private const val UPDATE_PREFS = "scrup_ytdlp_update"
+        private const val KEY_LAST_SUCCESS = "last_success_ms"
+        private const val KEY_LAST_ATTEMPT = "last_attempt_ms"
     }
 
+    @Volatile
     private var initialized = false
     private var currentProcessId: String? = null
+    private val initLock = Any()
+    private val updateLock = Any()
+
+    private val updatePrefs by lazy {
+        context.getSharedPreferences(UPDATE_PREFS, Context.MODE_PRIVATE)
+    }
 
     fun init() {
         if (initialized) return
-        try {
-            YoutubeDL.getInstance().init(context)
-            initialized = true
-            Log.i(TAG, "youtubedl-android initialized OK")
-        } catch (e: Exception) {
-            Log.e(TAG, "Init failed: ${e.message}", e)
+        synchronized(initLock) {
+            if (initialized) return
+            try {
+                YoutubeDL.getInstance().init(context)
+                initialized = true
+                Log.i(TAG, "youtubedl-android initialized OK")
+            } catch (e: Exception) {
+                Log.e(TAG, "Init failed: ${e.message}", e)
+            }
+        }
+    }
+
+    fun initAndUpdate() {
+        init()
+        if (!initialized) return
+        maybeUpdateYtDlp()
+    }
+
+    private fun maybeUpdateYtDlp() {
+        synchronized(updateLock) {
+            val now = System.currentTimeMillis()
+            val lastSuccess = updatePrefs.getLong(KEY_LAST_SUCCESS, 0L)
+            val lastAttempt = updatePrefs.getLong(KEY_LAST_ATTEMPT, 0L)
+            if (lastSuccess > 0L && now - lastSuccess < UPDATE_CHECK_INTERVAL_MS) {
+                return
+            }
+            if (lastSuccess == 0L && lastAttempt > 0L &&
+                now - lastAttempt < UPDATE_RETRY_INTERVAL_MS
+            ) {
+                return
+            }
+            val started = System.currentTimeMillis()
+            try {
+                val status = YoutubeDL.getInstance()
+                    .updateYoutubeDL(context, YoutubeDL.UpdateChannel.STABLE)
+                val version = YoutubeDL.getInstance().version(context)
+                val finished = System.currentTimeMillis()
+                updatePrefs.edit()
+                    .putLong(KEY_LAST_SUCCESS, finished)
+                    .putLong(KEY_LAST_ATTEMPT, finished)
+                    .apply()
+                Log.i(
+                    TAG,
+                    "yt-dlp update status=$status version=$version " +
+                        "in ${finished - started}ms"
+                )
+            } catch (e: Exception) {
+                val finished = System.currentTimeMillis()
+                updatePrefs.edit()
+                    .putLong(KEY_LAST_ATTEMPT, finished)
+                    .apply()
+                Log.w(
+                    TAG,
+                    "yt-dlp update failed after ${finished - started}ms: ${e.message}",
+                    e
+                )
+            }
         }
     }
 
     fun handleMethodCall(call: MethodCall, result: MethodChannel.Result) {
         when (call.method) {
             "ytdlpInit" -> {
-                init()
-                result.success(true)
+                CoroutineScope(Dispatchers.IO).launch {
+                    initAndUpdate()
+                    withContext(Dispatchers.Main) {
+                        result.success(initialized)
+                    }
+                }
             }
             "ytdlpRun" -> {
                 val args = call.argument<List<String>>("args") ?: emptyList()

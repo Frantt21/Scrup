@@ -5,9 +5,10 @@ GenericName=Music Player
 Comment=Reproductor de música
 # El Exec debe coincidir con `command` del manifest; flatpak lo reescribe por
 # la invocación `flatpak run` al instalar.
-Exec=scrup-launcher
+Exec=scrup-launcher %u
 Icon=com.scrup.scrup
 Terminal=false
 Categories=AudioVideo;Audio;Music;Player;
+MimeType=x-scheme-handler/scrup;
 Keywords=music;player;audio;
 StartupWMClass=com.scrup.scrup

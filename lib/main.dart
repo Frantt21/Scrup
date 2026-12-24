@@ -13,6 +13,7 @@ import 'core/track.dart';
 import 'data/database.dart';
 import 'l10n/generated/app_localizations.dart';
 import 'services/audio_backend.dart';
+import 'services/auth_service.dart';
 import 'services/audio_cache_service.dart';
 import 'services/artwork_cache_service.dart';
 import 'services/crossfade_backend.dart';
@@ -34,6 +35,7 @@ import 'services/scrup_audio_handler.dart';
 import 'services/settings_store.dart';
 import 'services/silence_skip_service.dart';
 import 'services/update_service.dart';
+import 'services/user_sync_service.dart';
 import 'services/ytdlp_service.dart';
 import 'ui/app_shell.dart';
 import 'ui/locale_controller.dart';
@@ -76,8 +78,8 @@ Future<void> main() async {
       await windowManager.setPreventClose(true);
     } catch (_) {}
     final windowOptions = WindowOptions(
-      size: const Size(1500, 800),
-      minimumSize: const Size(1500, 800),
+      size: const Size(1500, 900),
+      minimumSize: const Size(1500, 900),
       center: true,
       title: 'Scrup',
       // Hide the native bar on Windows and macOS (macOS already configured it above; kept here for waitUntilReadyToShow). On Linux it is NOT passed (null): setTitleBarStyle(normal) would UNDO the earlier setAsFrameless() and reactivate the native window manager bar.
@@ -136,6 +138,7 @@ Future<void> main() async {
     paletteCache = PaletteCacheStore.empty();
   }
 
+  final authService = await AuthService.create();
   final settings = SettingsStore();
   var initialLocale = const Locale('es');
   try {
@@ -183,6 +186,7 @@ Future<void> main() async {
       initialRadioEnabled: initialRadioEnabled,
       audioHandler: audioHandler,
       paletteCache: paletteCache,
+      authService: authService,
     ),
   );
 }
@@ -256,6 +260,7 @@ class ScrupApp extends StatelessWidget {
   final bool initialRadioEnabled;
   final ScrupAudioHandler audioHandler;
   final PaletteCacheStore paletteCache;
+  final AuthService authService;
 
   const ScrupApp({
     super.key,
@@ -267,6 +272,7 @@ class ScrupApp extends StatelessWidget {
     required this.initialRadioEnabled,
     required this.audioHandler,
     required this.paletteCache,
+    required this.authService,
   });
 
   @override
@@ -313,6 +319,15 @@ class ScrupApp extends StatelessWidget {
         // Comprueba el repo de GitHub en busca de actualizaciones.
         Provider<UpdateService>(create: (_) => UpdateService()),
         Provider<SettingsStore>(create: (_) => settings),
+        ChangeNotifierProvider<AuthService>(create: (_) => authService),
+        ChangeNotifierProvider<UserSyncService>(
+          create: (context) => UserSyncService(
+            auth: context.read<AuthService>(),
+            db: context.read<AppDatabase>(),
+            settings: context.read<SettingsStore>(),
+          )..start(),
+          lazy: false,
+        ),
         Provider<PaletteCacheStore>(create: (_) => paletteCache),
         Provider<ScrupAudioHandler>(create: (_) => audioHandler),
         Provider<PlayerService>(

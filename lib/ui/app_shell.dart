@@ -25,6 +25,7 @@ import 'views/playlist_detail_view.dart';
 import 'views/recap_view.dart';
 import 'views/search_view.dart';
 import 'views/settings_view.dart';
+import 'views/user_view.dart';
 import 'widgets/cover_image.dart';
 import 'widgets/custom_title_bar.dart';
 import 'widgets/fullscreen_player_view.dart';
@@ -63,6 +64,9 @@ class _AppShellState extends State<AppShell> {
 
   /// Recap de escucha (screen del shell, desplaza como settings).
   bool _showRecap = false;
+
+  /// Perfil / cuenta del usuario (screen del shell).
+  bool _showUser = false;
   int _settingsOpenCount = 0;
   final ValueNotifier<String?> _searchRequest = ValueNotifier<String?>(null);
   final ValueNotifier<int> _searchFocusRequest = ValueNotifier<int>(0);
@@ -206,6 +210,10 @@ class _AppShellState extends State<AppShell> {
       }
       if (_showRecap) {
         setState(() => _showRecap = false);
+        return true;
+      }
+      if (_showUser) {
+        setState(() => _showUser = false);
         return true;
       }
       if (_showLyrics) {
@@ -482,6 +490,7 @@ class _AppShellState extends State<AppShell> {
             _showSettings ||
             _showLyrics ||
             _showRecap ||
+            _showUser ||
             _openArtist != null);
     if (displaced) {
       final prevPlaylist = _openPlaylist;
@@ -490,6 +499,7 @@ class _AppShellState extends State<AppShell> {
       final prevLyrics = _showLyrics;
       final prevSettings = _showSettings;
       final prevRecap = _showRecap;
+      final prevUser = _showUser;
       _pushHistory(
         () => setState(() {
           _openPlaylist = prevPlaylist;
@@ -498,6 +508,7 @@ class _AppShellState extends State<AppShell> {
           _showLyrics = prevLyrics;
           _showSettings = prevSettings;
           _showRecap = prevRecap;
+          _showUser = prevUser;
         }),
       );
     }
@@ -506,6 +517,7 @@ class _AppShellState extends State<AppShell> {
       _showSettings = false;
       _showLyrics = false;
       _showRecap = false;
+      _showUser = false;
       _openArtist = null;
       _artistAlbumOpenFlag = false;
     });
@@ -519,7 +531,8 @@ class _AppShellState extends State<AppShell> {
         _openPlaylist != null ||
         _showSettings ||
         _showLyrics ||
-        _showRecap;
+        _showRecap ||
+        _showUser;
     if (displaced) {
       final prevPlaylist = _openPlaylist;
       final prevArtist = _openArtist;
@@ -527,6 +540,7 @@ class _AppShellState extends State<AppShell> {
       final prevLyrics = _showLyrics;
       final prevSettings = _showSettings;
       final prevRecap = _showRecap;
+      final prevUser = _showUser;
       _pushHistory(
         () => setState(() {
           _openPlaylist = prevPlaylist;
@@ -535,6 +549,7 @@ class _AppShellState extends State<AppShell> {
           _showLyrics = prevLyrics;
           _showSettings = prevSettings;
           _showRecap = prevRecap;
+          _showUser = prevUser;
         }),
       );
     }
@@ -547,6 +562,7 @@ class _AppShellState extends State<AppShell> {
       _showLyrics = false;
       _showSettings = false;
       _showRecap = false;
+      _showUser = false;
     });
     unawaited(
       context.read<AppDatabase>().recordArtistVisit(
@@ -575,6 +591,7 @@ class _AppShellState extends State<AppShell> {
     final prevLyrics = _showLyrics;
     final prevSettings = _showSettings;
     final prevRecap = _showRecap;
+    final prevUser = _showUser;
     _pushHistory(
       () => setState(() {
         _pendingAlbum = null;
@@ -584,6 +601,7 @@ class _AppShellState extends State<AppShell> {
         _showLyrics = prevLyrics;
         _showSettings = prevSettings;
         _showRecap = prevRecap;
+        _showUser = prevUser;
       }),
     );
     _artistAlbumOpenFlag = false;
@@ -592,6 +610,7 @@ class _AppShellState extends State<AppShell> {
       _showLyrics = false;
       _showSettings = false;
       _showRecap = false;
+      _showUser = false;
       _openPlaylist = null;
     });
     // NOTA: la visita del artista NO se registra aquí (no conocemos su
@@ -635,6 +654,7 @@ class _AppShellState extends State<AppShell> {
     final prevArtist = _openArtist;
     final prevAlbum = _artistAlbumOpenFlag;
     final prevLyrics = _showLyrics;
+    final prevUser = _showUser;
     _pushHistory(
       () => setState(() {
         _showSettings = false;
@@ -642,6 +662,7 @@ class _AppShellState extends State<AppShell> {
         _openArtist = prevArtist;
         _artistAlbumOpenFlag = prevAlbum;
         _showLyrics = prevLyrics;
+        _showUser = prevUser;
       }),
     );
     setState(() {
@@ -650,6 +671,7 @@ class _AppShellState extends State<AppShell> {
       _showLyrics = false;
       _openArtist = null;
       _artistAlbumOpenFlag = false;
+      _showUser = false;
       _settingsOpenCount++;
     });
   }
@@ -667,6 +689,7 @@ class _AppShellState extends State<AppShell> {
     final prevAlbum = _artistAlbumOpenFlag;
     final prevLyrics = _showLyrics;
     final prevSettings = _showSettings;
+    final prevUser = _showUser;
     _pushHistory(
       () => setState(() {
         _showRecap = false;
@@ -675,6 +698,7 @@ class _AppShellState extends State<AppShell> {
         _artistAlbumOpenFlag = prevAlbum;
         _showLyrics = prevLyrics;
         _showSettings = prevSettings;
+        _showUser = prevUser;
       }),
     );
     setState(() {
@@ -684,7 +708,46 @@ class _AppShellState extends State<AppShell> {
       _showSettings = false;
       _openArtist = null;
       _artistAlbumOpenFlag = false;
+      _showUser = false;
     });
+  }
+
+  /// Abre el perfil / cuenta del usuario con el mismo patrón de historial.
+  void _openUser() {
+    if (_showUser) return;
+    final prevPlaylist = _openPlaylist;
+    final prevArtist = _openArtist;
+    final prevAlbum = _artistAlbumOpenFlag;
+    final prevLyrics = _showLyrics;
+    final prevSettings = _showSettings;
+    final prevRecap = _showRecap;
+    final prevPendingAlbum = _pendingAlbum;
+    _pushHistory(
+      () => setState(() {
+        _showUser = false;
+        _openPlaylist = prevPlaylist;
+        _openArtist = prevArtist;
+        _artistAlbumOpenFlag = prevAlbum;
+        _showLyrics = prevLyrics;
+        _showSettings = prevSettings;
+        _showRecap = prevRecap;
+        _pendingAlbum = prevPendingAlbum;
+      }),
+    );
+    setState(() {
+      _showUser = true;
+      _openPlaylist = null;
+      _showLyrics = false;
+      _showSettings = false;
+      _showRecap = false;
+      _openArtist = null;
+      _artistAlbumOpenFlag = false;
+      _pendingAlbum = null;
+    });
+  }
+
+  void _closeUser() {
+    setState(() => _showUser = false);
   }
 
   void _onPlaylistUpdated(Playlist playlist) {
@@ -701,6 +764,7 @@ class _AppShellState extends State<AppShell> {
     // sin botón de búsqueda: ya estás en ese screen).
     final inZone =
         _showSettings ||
+        _showUser ||
         openPlaylist != null ||
         _openArtist != null ||
         _pendingAlbum != null ||
@@ -708,12 +772,16 @@ class _AppShellState extends State<AppShell> {
         _selectedIndex == 1;
     final barTitle = _showSettings
         ? l10n.settings
-        : (_showRecap
-              ? l10n.recapTitle
-              : (openPlaylist?.name ??
-                    (_openArtist?.name ??
-                        _pendingAlbum?.title ??
-                        (_selectedIndex == 1 ? l10n.searchTitle : 'Scrup'))));
+        : (_showUser
+              ? l10n.profile
+              : (_showRecap
+                    ? l10n.recapTitle
+                    : (openPlaylist?.name ??
+                          (_openArtist?.name ??
+                              _pendingAlbum?.title ??
+                              (_selectedIndex == 1
+                                  ? l10n.searchTitle
+                                  : 'Scrup')))));
     final List<Widget> barActions = [
       if (inZone) ...[
         IconButton(
@@ -731,6 +799,7 @@ class _AppShellState extends State<AppShell> {
             _pendingAlbum = null;
             _artistAlbumOpenFlag = false;
             _showRecap = false;
+            _showUser = false;
             _selectedIndex = 0;
           }),
         ),
@@ -763,21 +832,38 @@ class _AppShellState extends State<AppShell> {
               _pendingAlbum = null;
               _artistAlbumOpenFlag = false;
               _showRecap = false;
+              _showUser = false;
               _selectedIndex = 1;
             }),
           ),
       ],
     ];
-    final Widget barTrailing = IconButton(
-      icon: Icon(
-        Icons.settings_rounded,
-        color: _showSettings ? Theme.of(context).colorScheme.primary : null,
-      ),
-      visualDensity: VisualDensity.compact,
-      constraints: const BoxConstraints.tightFor(width: 40, height: 40),
-      padding: EdgeInsets.zero,
-      tooltip: l10n.settings,
-      onPressed: _showSettings ? _closeSettings : _openSettings,
+    final Widget barTrailing = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        IconButton(
+          icon: Icon(
+            Icons.person_rounded,
+            color: _showUser ? Theme.of(context).colorScheme.primary : null,
+          ),
+          visualDensity: VisualDensity.compact,
+          constraints: const BoxConstraints.tightFor(width: 40, height: 40),
+          padding: EdgeInsets.zero,
+          tooltip: l10n.profile,
+          onPressed: _showUser ? _closeUser : _openUser,
+        ),
+        IconButton(
+          icon: Icon(
+            Icons.settings_rounded,
+            color: _showSettings ? Theme.of(context).colorScheme.primary : null,
+          ),
+          visualDensity: VisualDensity.compact,
+          constraints: const BoxConstraints.tightFor(width: 40, height: 40),
+          padding: EdgeInsets.zero,
+          tooltip: l10n.settings,
+          onPressed: _showSettings ? _closeSettings : _openSettings,
+        ),
+      ],
     );
 
     final bool mobile = Binaries.isMobile;
@@ -987,9 +1073,8 @@ class _AppShellState extends State<AppShell> {
       children: [
         IndexedStack(
           // Slots: 0 home, 1 búsqueda, 2 playlist, 3 ajustes, 4 letras,
-          // 5 ARTISTA, 6 RECAP. El canal del artista se monta DENTRO del
-          // shell en ambas plataformas (antes solo móvil: en desktop caía en
-          // un push de ruta a pantalla completa sin nav/miniplayer).
+          // 5 ARTISTA, 6 RECAP, 7 USUARIO. El canal del artista se monta
+          // DENTRO del shell en ambas plataformas.
           index: _showLyrics
               ? 4
               : (openPlaylist != null
@@ -998,10 +1083,13 @@ class _AppShellState extends State<AppShell> {
                           ? 3
                           : (_showRecap
                                 ? 6
-                                : ((openArtist != null ||
-                                          _pendingAlbum != null)
-                                      ? 5
-                                      : _selectedIndex)))),
+                                : (_showUser
+                                      ? 7
+                                      : ((openArtist != null ||
+                                                _pendingAlbum != null)
+                                            ? 5
+                                            : _selectedIndex))))),
+
           children: [
             HomeView(
               // Cards de "Recientes" del mismo ancho que las de la biblioteca
@@ -1061,6 +1149,10 @@ class _AppShellState extends State<AppShell> {
             else
               const SizedBox.shrink(),
             RecapView(onBack: () => setState(() => _showRecap = false)),
+            if (_showUser)
+              UserView(onOpenPlaylist: _selectPlaylist)
+            else
+              const SizedBox.shrink(),
           ],
         ),
         Align(
@@ -1092,10 +1184,10 @@ class _AppShellState extends State<AppShell> {
       children: [
         IndexedStack(
           // Orden de slots: 0 home, 1 búsqueda, 2 librería, 3 playlist,
-          // 4 ajustes, 5 letras, 6 ARTISTA, 7 recap. (Antes el índice del
-          // artista apuntaba al slot de letras — SizedBox.shrink sin pista —
-          // y el screen quedaba en negro.)
-          index: _showRecap
+          // 4 ajustes, 5 letras, 6 ARTISTA, 7 recap, 8 usuario.
+          index: _showUser
+              ? 8
+              : _showRecap
               ? 7
               : _showLyrics
               ? 5
@@ -1204,6 +1296,15 @@ class _AppShellState extends State<AppShell> {
                 onBack: () => setState(() => _showRecap = false),
               ),
             ),
+            // Usuario (móvil): screen del shell con nav + miniplayer.
+            if (_showUser)
+              SafeArea(
+                top: true,
+                bottom: false,
+                child: UserView(onOpenPlaylist: _selectPlaylist),
+              )
+            else
+              const SizedBox.shrink(),
           ],
         ),
         // NOTE: la cola m�vil ya NO se dibuja como overlay a pantalla
@@ -1253,6 +1354,7 @@ class _AppShellState extends State<AppShell> {
       (Icons.home_rounded, l10n.home, 0),
       (Icons.search_rounded, l10n.searchTitle, 1),
       (Icons.library_music_rounded, l10n.library, 2),
+      (Icons.person_rounded, l10n.profile, 4),
       (Icons.settings_rounded, l10n.settings, 3),
     ];
     // Inset inferior del sistema: en edge-to-edge la píldora flota por encima
@@ -1468,6 +1570,10 @@ class _AppShellState extends State<AppShell> {
       setState(() => _showRecap = false);
       return;
     }
+    if (_showUser) {
+      setState(() => _showUser = false);
+      return;
+    }
     if (_selectedIndex != 0) {
       // El back desde una pestaña (search/library/recap en nav) vuelve a
       // HOME: search no es un hub de navegación.
@@ -1486,12 +1592,16 @@ class _AppShellState extends State<AppShell> {
       _showLyrics = false;
       _openArtist = null;
       _showRecap = false;
+      _showUser = false;
+      _showSettings = false;
       _artistAlbumOpenFlag = false;
       _pendingAlbum = null;
       if (i == 3) {
         _showSettings = true;
+      } else if (i == 4) {
+        _showUser = true;
+        _selectedIndex = 0;
       } else {
-        _showSettings = false;
         _selectedIndex = i;
       }
     });
@@ -1499,6 +1609,7 @@ class _AppShellState extends State<AppShell> {
 
   // �ndice activo de la NavigationBar m�vil: mapea el estado real de la app.
   int get _mobileNavIndex {
+    if (_showUser) return 4;
     if (_showSettings) return 3;
     return _selectedIndex;
   }
@@ -1560,19 +1671,9 @@ class _CollapsedMiniPlayerButton extends StatelessWidget {
                           ),
                         ),
                         // Carátula circular.
-                        Container(
+                        SizedBox(
                           width: 48,
                           height: 48,
-                          decoration: const BoxDecoration(
-                            shape: BoxShape.circle,
-                            boxShadow: [
-                              BoxShadow(
-                                color: Colors.black38,
-                                blurRadius: 10,
-                                offset: Offset(0, 3),
-                              ),
-                            ],
-                          ),
                           child: ClipOval(
                             child: CoverImage(
                               source: track.thumbnailUrl,

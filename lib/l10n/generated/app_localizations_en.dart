@@ -948,4 +948,186 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get updateUpToDate => 'You are on the latest version';
+
+  @override
+  String get profile => 'Profile';
+
+  @override
+  String get login => 'Log in';
+
+  @override
+  String get register => 'Create account';
+
+  @override
+  String get loginTitle => 'Welcome back';
+
+  @override
+  String get registerTitle => 'Create your account';
+
+  @override
+  String get loginSubtitle => 'Sign in with your username or email';
+
+  @override
+  String get registerSubtitle => 'Sign up to sync your library and recap';
+
+  @override
+  String get email => 'Email';
+
+  @override
+  String get username => 'Username';
+
+  @override
+  String get nickname => 'Nickname';
+
+  @override
+  String get password => 'Password';
+
+  @override
+  String get confirmPassword => 'Confirm password';
+
+  @override
+  String get identifier => 'Username or email';
+
+  @override
+  String get loginAction => 'Sign in';
+
+  @override
+  String get registerAction => 'Create account';
+
+  @override
+  String get dontHaveAccount => 'Don\'t have an account? Sign up';
+
+  @override
+  String get alreadyHaveAccount => 'Already have an account? Sign in';
+
+  @override
+  String get loggingIn => 'Signing in…';
+
+  @override
+  String get registering => 'Creating account…';
+
+  @override
+  String get signOut => 'Sign out';
+
+  @override
+  String get checkEmailToVerify =>
+      'We sent you an email to verify your account. Open the link on this device; you will be signed in automatically when you return.';
+
+  @override
+  String get emailRequired => 'Enter your email';
+
+  @override
+  String get invalidEmail => 'Invalid email';
+
+  @override
+  String get identifierRequired => 'Enter your username or email';
+
+  @override
+  String get usernameRequired => 'Enter a username';
+
+  @override
+  String get usernameInvalid =>
+      'Username: 3-20 characters, letters, numbers or _';
+
+  @override
+  String get nicknameRequired => 'Enter a nickname';
+
+  @override
+  String get passwordRequired => 'Enter a password';
+
+  @override
+  String get passwordTooShort => 'Password must be at least 8 characters';
+
+  @override
+  String get passwordNeedsLetterAndDigit =>
+      'Password must include letters and numbers';
+
+  @override
+  String get passwordsDontMatch => 'Passwords don\'t match';
+
+  @override
+  String get confirmPasswordRequired => 'Confirm your password';
+
+  @override
+  String get invalidCredentials => 'Incorrect username/email or password';
+
+  @override
+  String get emailNotConfirmed =>
+      'You must verify your email before signing in';
+
+  @override
+  String get resendVerificationEmail => 'Resend verification email';
+
+  @override
+  String get verificationEmailResent =>
+      'We resent the verification email. Open the link on this device; you will be signed in automatically when you return.';
+
+  @override
+  String get emailLinkExpired =>
+      'The verification link is invalid or has expired. Request a new one.';
+
+  @override
+  String get emailLinkInvalid =>
+      'Could not verify your email. Request a new link.';
+
+  @override
+  String get usernameTaken => 'That username is already taken';
+
+  @override
+  String get emailTaken => 'That email is already registered';
+
+  @override
+  String get weakPassword =>
+      'The password does not meet the security requirements';
+
+  @override
+  String get rateLimited => 'Too many attempts. Wait a few minutes.';
+
+  @override
+  String get authNotConfigured => 'Supabase is not configured';
+
+  @override
+  String get authConfigMissingUrl =>
+      'Add SUPABASE_URL to lib/.env to enable accounts.';
+
+  @override
+  String get authConfigMissingKey => 'Add PUBLISHABLE_KEY to lib/.env.';
+
+  @override
+  String get authConfigMissingEnv => 'lib/.env was not found.';
+
+  @override
+  String get authNetworkError => 'No connection to the server. Try again.';
+
+  @override
+  String get authUnknownError => 'Could not complete the operation';
+
+  @override
+  String get profilePlaylists => 'User playlists';
+
+  @override
+  String get profileNoPlaylists => 'This user doesn\'t have any playlists yet';
+
+  @override
+  String get profileSyncing => 'Syncing…';
+
+  @override
+  String get profileSyncFailed => 'Will sync when connected';
+
+  @override
+  String get showPassword => 'Show password';
+
+  @override
+  String get hidePassword => 'Hide password';
+
+  @override
+  String get accountCreated => 'Account created';
+
+  @override
+  String get welcomeBack => 'Signed in';
+
+  @override
+  String profileLastSync(String time) {
+    return 'Synced: $time';
+  }
 }

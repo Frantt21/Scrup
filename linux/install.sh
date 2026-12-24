@@ -50,10 +50,11 @@ GenericName=Music Player
 Comment=Reproductor de música
 # La ruta va ENTRE COMILLAS: el path del bundle puede contener espacios
 # (p.ej. "Disco Local SSD") y sin ellas GIO rechaza toda la entrada.
-Exec="$BIN_ABS"
+Exec="$BIN_ABS" %u
 Icon=$APP_ID
 Terminal=false
 Categories=AudioVideo;Audio;Music;Player;
+MimeType=x-scheme-handler/scrup;
 Keywords=music;player;audio;
 StartupWMClass=$APP_ID
 EOF
@@ -63,6 +64,9 @@ EOF
 # aparece en la barra de tareas hasta reiniciar plasmashell.
 command -v update-desktop-database >/dev/null && \
   update-desktop-database "$APPS_DIR" >/dev/null 2>&1 || true
+# Deep link de verificación de correo: scrup://auth/callback
+command -v xdg-mime >/dev/null && \
+  xdg-mime default "$APP_ID.desktop" x-scheme-handler/scrup >/dev/null 2>&1 || true
 command -v gtk-update-icon-cache >/dev/null && \
   gtk-update-icon-cache -f -t "$ICON_BASE" >/dev/null 2>&1 || true
 if command -v kbuildsycoca6 >/dev/null; then

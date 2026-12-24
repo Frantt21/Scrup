@@ -932,4 +932,188 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get updateUpToDate => '最新バージョンです';
+
+  @override
+  String get profile => 'Perfil';
+
+  @override
+  String get login => 'Iniciar sesión';
+
+  @override
+  String get register => 'Crear cuenta';
+
+  @override
+  String get loginTitle => 'Bienvenido de nuevo';
+
+  @override
+  String get registerTitle => 'Crea tu cuenta';
+
+  @override
+  String get loginSubtitle => 'Inicia sesión con tu usuario o correo';
+
+  @override
+  String get registerSubtitle =>
+      'Regístrate para sincronizar tu biblioteca y recap';
+
+  @override
+  String get email => 'Correo electrónico';
+
+  @override
+  String get username => 'Usuario';
+
+  @override
+  String get nickname => 'Nickname';
+
+  @override
+  String get password => 'Contraseña';
+
+  @override
+  String get confirmPassword => 'Confirmar contraseña';
+
+  @override
+  String get identifier => 'Usuario o correo';
+
+  @override
+  String get loginAction => 'Entrar';
+
+  @override
+  String get registerAction => 'Crear cuenta';
+
+  @override
+  String get dontHaveAccount => '¿No tienes cuenta? Regístrate';
+
+  @override
+  String get alreadyHaveAccount => '¿Ya tienes cuenta? Inicia sesión';
+
+  @override
+  String get loggingIn => 'Iniciando sesión…';
+
+  @override
+  String get registering => 'Creando cuenta…';
+
+  @override
+  String get signOut => 'Cerrar sesión';
+
+  @override
+  String get checkEmailToVerify =>
+      'Te enviamos un correo para verificar tu cuenta. Abre el enlace en este dispositivo; al volver se iniciará sesión automáticamente.';
+
+  @override
+  String get emailRequired => 'Escribe tu correo';
+
+  @override
+  String get invalidEmail => 'Correo no válido';
+
+  @override
+  String get identifierRequired => 'Escribe tu usuario o correo';
+
+  @override
+  String get usernameRequired => 'Escribe un usuario';
+
+  @override
+  String get usernameInvalid => 'Usuario: 3-20 caracteres, letras, números o _';
+
+  @override
+  String get nicknameRequired => 'Escribe un nickname';
+
+  @override
+  String get passwordRequired => 'Escribe una contraseña';
+
+  @override
+  String get passwordTooShort =>
+      'La contraseña debe tener al menos 8 caracteres';
+
+  @override
+  String get passwordNeedsLetterAndDigit =>
+      'La contraseña debe incluir letras y números';
+
+  @override
+  String get passwordsDontMatch => 'Las contraseñas no coinciden';
+
+  @override
+  String get confirmPasswordRequired => 'Confirma tu contraseña';
+
+  @override
+  String get invalidCredentials => 'Usuario/correo o contraseña incorrectos';
+
+  @override
+  String get emailNotConfirmed =>
+      'Debes verificar tu correo antes de iniciar sesión';
+
+  @override
+  String get resendVerificationEmail => 'Reenviar correo de verificación';
+
+  @override
+  String get verificationEmailResent =>
+      'Te reenviamos el correo de verificación. Abre el enlace en este dispositivo; al volver se iniciará sesión automáticamente.';
+
+  @override
+  String get emailLinkExpired =>
+      'El enlace de verificación no es válido o ha caducado. Solicita uno nuevo.';
+
+  @override
+  String get emailLinkInvalid =>
+      'No se pudo verificar el correo. Solicita un enlace nuevo.';
+
+  @override
+  String get usernameTaken => 'Ese usuario ya está en uso';
+
+  @override
+  String get emailTaken => 'Ese correo ya está registrado';
+
+  @override
+  String get weakPassword =>
+      'La contraseña no cumple los requisitos de seguridad';
+
+  @override
+  String get rateLimited => 'Demasiados intentos. Espera unos minutos.';
+
+  @override
+  String get authNotConfigured => 'Supabase no está configurado';
+
+  @override
+  String get authConfigMissingUrl =>
+      'Añade SUPABASE_URL en lib/.env para activar las cuentas.';
+
+  @override
+  String get authConfigMissingKey => 'Añade PUBLISHABLE_KEY en lib/.env.';
+
+  @override
+  String get authConfigMissingEnv => 'No se encontró lib/.env.';
+
+  @override
+  String get authNetworkError =>
+      'Sin conexión con el servidor. Inténtalo de nuevo.';
+
+  @override
+  String get authUnknownError => 'No se pudo completar la operación';
+
+  @override
+  String get profilePlaylists => 'Playlists del usuario';
+
+  @override
+  String get profileNoPlaylists => 'Este usuario aún no tiene playlists';
+
+  @override
+  String get profileSyncing => 'Sincronizando…';
+
+  @override
+  String get profileSyncFailed => 'Se sincronizará cuando haya conexión';
+
+  @override
+  String get showPassword => 'Mostrar contraseña';
+
+  @override
+  String get hidePassword => 'Ocultar contraseña';
+
+  @override
+  String get accountCreated => 'Cuenta creada';
+
+  @override
+  String get welcomeBack => 'Sesión iniciada';
+
+  @override
+  String profileLastSync(String time) {
+    return 'Sincronizado: $time';
+  }
 }

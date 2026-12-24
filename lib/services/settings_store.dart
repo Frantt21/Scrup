@@ -21,10 +21,14 @@ class SettingsStore {
   static const _activePlaylistIdKey = 'player.active_playlist_id';
   static const _flatPlaylistHeaderKey = 'ui.flat_playlist_header';
   static const _crossfadeKey = 'player.crossfade_seconds';
-  static const _resumeKey = 'player.resume';  static const _cacheMaxSizeKey = 'cache.max_size_mb';  static const lyricsSweepKey = 'lyrics_sweep_enabled';
+  static const _resumeKey = 'player.resume';
+  static const _cacheMaxSizeKey = 'cache.max_size_mb';
+  static const lyricsSweepKey = 'lyrics_sweep_enabled';
   static const _sidebarWidthKey = 'ui.sidebar_width';
   static const _playlistOrderKey = 'ui.playlist_order';
-  static const _queueWidthKey = 'ui.queue_width';  final ValueNotifier<bool> playerAnimationEnabled = ValueNotifier(true);  final ValueNotifier<bool> lyricsSweepEnabled = ValueNotifier(false);
+  static const _queueWidthKey = 'ui.queue_width';
+  final ValueNotifier<bool> playerAnimationEnabled = ValueNotifier(true);
+  final ValueNotifier<bool> lyricsSweepEnabled = ValueNotifier(false);
 
   /// Segundos de crossfade persistidos (0 = off). El slider de ajustes
   /// lee/escribe a través de este valor; el PlayerService lo consume.
@@ -50,6 +54,103 @@ class SettingsStore {
 
   Future<SharedPreferences> get _instance async =>
       _prefs ??= await SharedPreferences.getInstance();
+
+  /// Preferencias que participan en el sync entre dispositivos.
+  Future<Map<String, dynamic>> exportPreferencesForSync() async {
+    final prefs = await _instance;
+    return {
+      'locale': prefs.getString(_localeKey),
+      'shuffle_enabled': prefs.getBool(_shuffleEnabledKey),
+      'repeat_mode': prefs.getString(_repeatModeKey),
+      'radio_enabled': prefs.getBool(_radioEnabledKey),
+      'crossfade_seconds': prefs.getDouble(_crossfadeKey) ?? 0.0,
+      'skip_silence': prefs.getBool(_skipSilenceKey) ?? true,
+      'lyrics_sweep': prefs.getBool(lyricsSweepKey) ?? false,
+      'player_animation': prefs.getBool(_playerAnimationKey) ?? true,
+      'volume': prefs.getDouble(_volumeKey),
+      'cache_max_size_mb': prefs.getInt(_cacheMaxSizeKey),
+      'sidebar_grid_mode': prefs.getBool(_sidebarGridKey),
+      'flat_playlist_header': prefs.getBool(_flatPlaylistHeaderKey),
+      'queue_open': prefs.getBool(_queueOpenKey),
+    };
+  }
+
+  /// Aplica las preferencias mergeadas y actualiza las cachés en memoria.
+  Future<void> applySyncedPreferences(Map<String, dynamic> merged) async {
+    final prefs = await _instance;
+    await _writeString(prefs, _localeKey, merged['locale']);
+    await _writeString(prefs, _repeatModeKey, merged['repeat_mode']);
+    await _writeBool(prefs, _shuffleEnabledKey, merged['shuffle_enabled']);
+    await _writeBool(prefs, _radioEnabledKey, merged['radio_enabled']);
+    await _writeBool(prefs, _skipSilenceKey, merged['skip_silence']);
+    await _writeBool(prefs, lyricsSweepKey, merged['lyrics_sweep']);
+    await _writeBool(prefs, _playerAnimationKey, merged['player_animation']);
+    await _writeBool(prefs, _sidebarGridKey, merged['sidebar_grid_mode']);
+    await _writeBool(
+      prefs,
+      _flatPlaylistHeaderKey,
+      merged['flat_playlist_header'],
+    );
+    await _writeBool(prefs, _queueOpenKey, merged['queue_open']);
+    await _writeDouble(prefs, _crossfadeKey, merged['crossfade_seconds']);
+    await _writeDouble(prefs, _volumeKey, merged['volume']);
+    await _writeInt(prefs, _cacheMaxSizeKey, merged['cache_max_size_mb']);
+
+    crossfadeCache = ((merged['crossfade_seconds'] as num?)?.toDouble() ?? 0)
+        .clamp(0.0, 12.0);
+    skipSilenceEnabled.value = merged['skip_silence'] as bool? ?? true;
+    lyricsSweepEnabled.value = merged['lyrics_sweep'] as bool? ?? false;
+    playerAnimationEnabled.value = merged['player_animation'] as bool? ?? true;
+    _flatPlaylistHeaderCache = merged['flat_playlist_header'] as bool?;
+  }
+
+  Future<void> _writeString(
+    SharedPreferences prefs,
+    String key,
+    dynamic value,
+  ) async {
+    if (value == null) {
+      await prefs.remove(key);
+    } else {
+      await prefs.setString(key, value.toString());
+    }
+  }
+
+  Future<void> _writeBool(
+    SharedPreferences prefs,
+    String key,
+    dynamic value,
+  ) async {
+    if (value is bool) {
+      await prefs.setBool(key, value);
+    } else if (value == null) {
+      await prefs.remove(key);
+    }
+  }
+
+  Future<void> _writeDouble(
+    SharedPreferences prefs,
+    String key,
+    dynamic value,
+  ) async {
+    if (value is num) {
+      await prefs.setDouble(key, value.toDouble());
+    } else if (value == null) {
+      await prefs.remove(key);
+    }
+  }
+
+  Future<void> _writeInt(
+    SharedPreferences prefs,
+    String key,
+    dynamic value,
+  ) async {
+    if (value is num) {
+      await prefs.setInt(key, value.toInt());
+    } else if (value == null) {
+      await prefs.remove(key);
+    }
+  }
 
   Future<void> saveVolume(double volume) async {
     final prefs = await _instance;
@@ -86,7 +187,10 @@ class SettingsStore {
     try {
       final decoded = jsonDecode(raw);
       if (decoded is! List) return const [];
-      return [for (final v in decoded) if (v is int) v];
+      return [
+        for (final v in decoded)
+          if (v is int) v,
+      ];
     } catch (_) {
       return const [];
     }
@@ -122,13 +226,19 @@ class SettingsStore {
   Future<String?> loadLastTrackId() async {
     final prefs = await _instance;
     return prefs.getString(_lastTrackKey);
-  }  Future<void> saveLocale(String localeString) async {
+  }
+
+  Future<void> saveLocale(String localeString) async {
     final prefs = await _instance;
     await prefs.setString(_localeKey, localeString);
-  }  Future<String?> loadLocale() async {
+  }
+
+  Future<String?> loadLocale() async {
     final prefs = await _instance;
     return prefs.getString(_localeKey);
-  }  Future<void> saveDiscordEnabled(bool enabled) async {
+  }
+
+  Future<void> saveDiscordEnabled(bool enabled) async {
     final prefs = await _instance;
     await prefs.setBool(_discordEnabledKey, enabled);
   }
@@ -136,7 +246,9 @@ class SettingsStore {
   Future<bool> loadDiscordEnabled() async {
     final prefs = await _instance;
     return prefs.getBool(_discordEnabledKey) ?? false;
-  }  Future<void> saveQueueOpen(bool open) async {
+  }
+
+  Future<void> saveQueueOpen(bool open) async {
     final prefs = await _instance;
     await prefs.setBool(_queueOpenKey, open);
   }
@@ -144,27 +256,37 @@ class SettingsStore {
   Future<bool?> loadQueueOpen() async {
     final prefs = await _instance;
     return prefs.getBool(_queueOpenKey);
-  }  Future<void> setPlayerAnimationEnabled(bool enabled) async {
+  }
+
+  Future<void> setPlayerAnimationEnabled(bool enabled) async {
     playerAnimationEnabled.value = enabled;
     final prefs = await _instance;
     await prefs.setBool(_playerAnimationKey, enabled);
-  }  Future<bool> loadPlayerAnimationEnabled() async {
+  }
+
+  Future<bool> loadPlayerAnimationEnabled() async {
     final prefs = await _instance;
     final saved = prefs.getBool(_playerAnimationKey);
     final value = saved ?? true;
     playerAnimationEnabled.value = value;
     return value;
-  }  Future<void> setLyricsSweepEnabled(bool enabled) async {
+  }
+
+  Future<void> setLyricsSweepEnabled(bool enabled) async {
     lyricsSweepEnabled.value = enabled;
     final prefs = await _instance;
     await prefs.setBool(lyricsSweepKey, enabled);
-  }  Future<bool> loadLyricsSweepEnabled() async {
+  }
+
+  Future<bool> loadLyricsSweepEnabled() async {
     final prefs = await _instance;
     final saved = prefs.getBool(lyricsSweepKey);
     final value = saved ?? false;
     lyricsSweepEnabled.value = value;
     return value;
-  }  static const _skipSilenceKey = 'player.skip_silence';
+  }
+
+  static const _skipSilenceKey = 'player.skip_silence';
 
   final ValueNotifier<bool> skipSilenceEnabled = ValueNotifier(true);
 
@@ -180,7 +302,8 @@ class SettingsStore {
     final value = saved ?? true;
     skipSilenceEnabled.value = value;
     return value;
-  }  // Per-track lyrics sync offsets: {trackId: milliseconds}.
+  } // Per-track lyrics sync offsets: {trackId: milliseconds}.
+
   static const _lyricsOffsetsKey = 'lyrics_offsets_v1';
 
   Map<String, int> _decodeOffsets(String? raw) {
@@ -193,7 +316,8 @@ class SettingsStore {
       }
     } catch (_) {}
     return {};
-  }  // Saves sync offset for one track. Zero removes the entry.
+  } // Saves sync offset for one track. Zero removes the entry.
+
   Future<void> saveLyricsOffsetFor(String trackId, Duration offset) async {
     final prefs = await _instance;
     final map = _decodeOffsets(prefs.getString(_lyricsOffsetsKey));
@@ -203,40 +327,62 @@ class SettingsStore {
       map[trackId] = offset.inMilliseconds;
     }
     await prefs.setString(_lyricsOffsetsKey, jsonEncode(map));
-  }  Future<bool> hasLyricsOffsetFor(String trackId) async {
+  }
+
+  Future<bool> hasLyricsOffsetFor(String trackId) async {
     final prefs = await _instance;
     return _decodeOffsets(
       prefs.getString(_lyricsOffsetsKey),
     ).containsKey(trackId);
-  }  Future<Duration> loadLyricsOffsetFor(String trackId) async {
+  }
+
+  Future<Duration> loadLyricsOffsetFor(String trackId) async {
     final prefs = await _instance;
     final ms = _decodeOffsets(prefs.getString(_lyricsOffsetsKey))[trackId];
     return ms != null ? Duration(milliseconds: ms) : Duration.zero;
-  }  Future<void> saveShuffleEnabled(bool enabled) async {
+  }
+
+  Future<void> saveShuffleEnabled(bool enabled) async {
     final prefs = await _instance;
     await prefs.setBool(_shuffleEnabledKey, enabled);
-  }  Future<bool?> loadShuffleEnabled() async {
+  }
+
+  Future<bool?> loadShuffleEnabled() async {
     final prefs = await _instance;
     return prefs.getBool(_shuffleEnabledKey);
-  }  Future<void> saveRadioEnabled(bool enabled) async {
+  }
+
+  Future<void> saveRadioEnabled(bool enabled) async {
     final prefs = await _instance;
     await prefs.setBool(_radioEnabledKey, enabled);
-  }  Future<bool?> loadRadioEnabled() async {
+  }
+
+  Future<bool?> loadRadioEnabled() async {
     final prefs = await _instance;
     return prefs.getBool(_radioEnabledKey);
-  }  Future<void> saveRepeatMode(String mode) async {
+  }
+
+  Future<void> saveRepeatMode(String mode) async {
     final prefs = await _instance;
     await prefs.setString(_repeatModeKey, mode);
-  }  Future<String?> loadRepeatMode() async {
+  }
+
+  Future<String?> loadRepeatMode() async {
     final prefs = await _instance;
     return prefs.getString(_repeatModeKey);
-  }  Future<void> saveQueue(List<String> ids) async {
+  }
+
+  Future<void> saveQueue(List<String> ids) async {
     final prefs = await _instance;
     await prefs.setStringList(_queueKey, ids);
-  }  Future<List<String>?> loadQueue() async {
+  }
+
+  Future<List<String>?> loadQueue() async {
     final prefs = await _instance;
     return prefs.getStringList(_queueKey);
-  }  Future<void> saveOriginalQueue(List<String>? ids) async {
+  }
+
+  Future<void> saveOriginalQueue(List<String>? ids) async {
     final prefs = await _instance;
     if (ids == null) {
       await prefs.remove(_originalQueueKey);
@@ -248,7 +394,9 @@ class SettingsStore {
   Future<List<String>?> loadOriginalQueue() async {
     final prefs = await _instance;
     return prefs.getStringList(_originalQueueKey);
-  }  Future<void> saveQueueIndex(int index) async {
+  }
+
+  Future<void> saveQueueIndex(int index) async {
     final prefs = await _instance;
     await prefs.setInt(_queueIndexKey, index);
   }
@@ -256,17 +404,23 @@ class SettingsStore {
   Future<int?> loadQueueIndex() async {
     final prefs = await _instance;
     return prefs.getInt(_queueIndexKey);
-  }  Future<void> saveCacheMaxSize(int? sizeMb) async {
+  }
+
+  Future<void> saveCacheMaxSize(int? sizeMb) async {
     final prefs = await _instance;
     if (sizeMb == null) {
       await prefs.remove(_cacheMaxSizeKey);
     } else {
       await prefs.setInt(_cacheMaxSizeKey, sizeMb);
     }
-  }  Future<int?> loadCacheMaxSize() async {
+  }
+
+  Future<int?> loadCacheMaxSize() async {
     final prefs = await _instance;
     return prefs.getInt(_cacheMaxSizeKey);
-  }  Future<void> saveActivePlaylistId(int? id) async {
+  }
+
+  Future<void> saveActivePlaylistId(int? id) async {
     final prefs = await _instance;
     if (id == null) {
       await prefs.remove(_activePlaylistIdKey);
@@ -305,7 +459,9 @@ class SettingsStore {
       _resumeKey,
       jsonEncode({'trackId': trackId, 'seconds': seconds}),
     );
-  }  Future<({String trackId, int seconds})?> loadResumePosition() async {
+  }
+
+  Future<({String trackId, int seconds})?> loadResumePosition() async {
     final prefs = await _instance;
     final raw = prefs.getString(_resumeKey);
     if (raw == null) return null;
@@ -314,7 +470,8 @@ class SettingsStore {
       return (
         trackId: map['trackId'] as String,
         seconds: map['seconds'] as int,
-      );    } catch (_) {
+      );
+    } catch (_) {
       return null;
     }
   }

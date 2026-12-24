@@ -4,9 +4,10 @@ Name=Scrup
 GenericName=Music Player
 Comment=Reproductor de música
 # El script linux/install.sh genera la copia del usuario con la ruta real.
-Exec=scrup
+Exec=scrup %u
 Icon=com.scrup.scrup
 Terminal=false
 Categories=AudioVideo;Audio;Music;Player;
+MimeType=x-scheme-handler/scrup;
 Keywords=music;player;audio;
 StartupWMClass=com.scrup.scrup

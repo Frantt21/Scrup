@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math';
 
 import 'package:drift/drift.dart';
 import 'package:drift_flutter/drift_flutter.dart';
@@ -9,6 +10,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/track.dart';
+import '../services/sync_merge.dart';
 import '../services/ytmusic_service.dart' show YtmAlbum;
 import 'tables.dart';
 
@@ -79,8 +81,8 @@ Future<Directory> resolveDatabaseDirectory({
   final fallback = await _migrateLegacyDatabase(
     support,
     documentsDir: documentsDir ?? getApplicationDocumentsDirectory,
-  );    // Si la BD escritorio migró, úsala para no perder el historial local.
-    return fallback ?? support;
+  ); // Si la BD escritorio migró, úsala para no perder el historial local.
+  return fallback ?? support;
 }
 
 bool _defaultIsMobile() => Platform.isAndroid || Platform.isIOS;
@@ -121,33 +123,34 @@ Future<Directory?> _migrateLegacyDatabase(
 }
 
 @DriftDatabase(
-      tables: [
-        Tracks,
-        History,
-        Playlists,
-        PlaylistTracks,
-        Lyrics,
-        PaletteCache,
-        ArtistVisits,
-        CachedTracks,
-        ListenSessions,
-        SavedAlbums,
-      ],
+  tables: [
+    Tracks,
+    History,
+    Playlists,
+    PlaylistTracks,
+    Lyrics,
+    PaletteCache,
+    ArtistVisits,
+    CachedTracks,
+    ListenSessions,
+    SavedAlbums,
+  ],
 )
 class AppDatabase extends _$AppDatabase {
   /// [executor] lets tests inject an in-memory database.
-  AppDatabase({QueryExecutor? executor}): super(
-    executor ?? driftDatabase(
-      name: _databaseName,
-      native: DriftNativeOptions(
-        databaseDirectory: resolveDatabaseDirectory,
-      ),
-    ),
-  );
-
+  AppDatabase({QueryExecutor? executor})
+    : super(
+        executor ??
+            driftDatabase(
+              name: _databaseName,
+              native: DriftNativeOptions(
+                databaseDirectory: resolveDatabaseDirectory,
+              ),
+            ),
+      );
 
   @override
-  int get schemaVersion => 14;
+  int get schemaVersion => 15;
 
   /// Registra un fallo de reparación (best-effort) sin reventar el arranque.
   void _logMigrationFailure(String step, Object error) {
@@ -224,6 +227,24 @@ class AppDatabase extends _$AppDatabase {
         // playlistId de YT Music para re-resolver el tracklist al abrir.
         await m.createTable(savedAlbums);
       }
+      if (from < 15) {
+        // Identidad global y snapshot de playlist para sincronizar el recap.
+        // Idempotente por el mismo motivo que v13 (builds con columna pero
+        // versión antigua); ignora "duplicate column name".
+        for (final column in [
+          listenSessions.syncId,
+          listenSessions.playlistKey,
+          listenSessions.playlistName,
+          listenSessions.playlistCoverUrl,
+        ]) {
+          try {
+            await m.addColumn(listenSessions, column);
+          } on Exception catch (e) {
+            if (!e.toString().contains('duplicate column name')) rethrow;
+          }
+        }
+        await _backfillListenSessionsForSync();
+      }
     },
     beforeOpen: (details) async {
       // REPARACIÓN best-effort: un fallo nunca debe colgar el arranque.
@@ -253,6 +274,45 @@ class AppDatabase extends _$AppDatabase {
       }
     },
   );
+
+  Future<void> _backfillListenSessionsForSync() async {
+    final playlistRows = await select(playlists).get();
+    final playlistById = {for (final p in playlistRows) p.id: p};
+    final sessionRows = await select(listenSessions).get();
+    for (final session in sessionRows) {
+      final playlist = session.playlistId == null
+          ? null
+          : playlistById[session.playlistId!];
+      final key = session.playlistKey ??
+          (playlist == null
+              ? null
+              : playlistSyncKey(
+                  isFavorites: playlist.isFavorites,
+                  createdAt: playlist.createdAt,
+                ));
+      final name = session.playlistName ?? playlist?.name;
+      final cover = session.playlistCoverUrl ?? playlist?.coverUrl;
+      final syncId =
+          session.syncId != null && session.syncId!.isNotEmpty
+          ? session.syncId!
+          : _newSyncId();
+      if (syncId == session.syncId &&
+          key == session.playlistKey &&
+          name == session.playlistName &&
+          cover == session.playlistCoverUrl) {
+        continue;
+      }
+      await (update(listenSessions)..where((s) => s.id.equals(session.id)))
+          .write(
+            ListenSessionsCompanion(
+              syncId: Value(syncId),
+              playlistKey: Value(key),
+              playlistName: Value(name),
+              playlistCoverUrl: Value(cover),
+            ),
+          );
+    }
+  }
 
   // ── paletas de artwork ──────────────────────────────────────────────
 
@@ -448,9 +508,7 @@ class AppDatabase extends _$AppDatabase {
   /// Marca la entrada como eliminada del disco (la fila se queda para
   /// re-descargas futuras). No-op si el id es desconocido.
   Future<void> markCachedTrackDeleted(String id) async {
-    await (update(
-      cachedTracks,
-    )..where((ct) => ct.id.equals(id))).write(
+    await (update(cachedTracks)..where((ct) => ct.id.equals(id))).write(
       CachedTracksCompanion(deletedAt: Value(DateTime.now())),
     );
   }
@@ -679,11 +737,12 @@ class AppDatabase extends _$AppDatabase {
   }
 
   Future<int> _ensureFavoritesPlaylist() async {
-    final existing = await (select(playlists)
-          ..where((p) => p.isFavorites.equals(true))
-          ..orderBy([(p) => OrderingTerm.asc(p.id)])
-          ..limit(1))
-        .get();
+    final existing =
+        await (select(playlists)
+              ..where((p) => p.isFavorites.equals(true))
+              ..orderBy([(p) => OrderingTerm.asc(p.id)])
+              ..limit(1))
+            .get();
     if (existing.isNotEmpty) return existing.first.id;
     // Backstop: el índice único parcial (beforeOpen) rechaza un segundo
     // favorito si algo se saltara la serialización.
@@ -700,30 +759,32 @@ class AppDatabase extends _$AppDatabase {
   /// playlist/track), repunta la portada si faltaba y borra el resto. Sin
   /// esto, el banner "Your likes" podía apuntar a un favorito vacío.
   Future<void> mergeDuplicateFavorites() async {
-    final favs = await (select(playlists)
-          ..where((p) => p.isFavorites.equals(true))
-          ..orderBy([(p) => OrderingTerm.asc(p.id)]))
-        .get();
+    final favs =
+        await (select(playlists)
+              ..where((p) => p.isFavorites.equals(true))
+              ..orderBy([(p) => OrderingTerm.asc(p.id)]))
+            .get();
     if (favs.length < 2) return;
     final keep = favs.first;
     await transaction(() async {
-      var nextPos = await (selectOnly(playlistTracks)
-            ..addColumns([playlistTracks.position.max()])
-            ..where(playlistTracks.playlistId.equals(keep.id)))
-          .map((row) => row.read(playlistTracks.position.max()) ?? 0)
-          .getSingle();
+      var nextPos =
+          await (selectOnly(playlistTracks)
+                ..addColumns([playlistTracks.position.max()])
+                ..where(playlistTracks.playlistId.equals(keep.id)))
+              .map((row) => row.read(playlistTracks.position.max()) ?? 0)
+              .getSingle();
       for (final dup in favs.skip(1)) {
-        final rows = await (select(playlistTracks)
-              ..where((pt) => pt.playlistId.equals(dup.id)))
-            .get();
+        final rows = await (select(
+          playlistTracks,
+        )..where((pt) => pt.playlistId.equals(dup.id))).get();
         for (final row in rows) {
-          final already = await (select(playlistTracks)
-                ..where(
-                  (pt) =>
-                      pt.playlistId.equals(keep.id) &
-                      pt.trackId.equals(row.trackId),
-                ))
-              .get();
+          final already =
+              await (select(playlistTracks)..where(
+                    (pt) =>
+                        pt.playlistId.equals(keep.id) &
+                        pt.trackId.equals(row.trackId),
+                  ))
+                  .get();
           if (already.isEmpty) {
             await into(playlistTracks).insert(
               PlaylistTracksCompanion.insert(
@@ -742,9 +803,9 @@ class AppDatabase extends _$AppDatabase {
         }
         // Los playlistTracks del duplicado ya se movieron; las filas
         // restantes (repetidas) se borran antes de la playlist por el FK.
-        await (delete(playlistTracks)
-              ..where((pt) => pt.playlistId.equals(dup.id)))
-            .go();
+        await (delete(
+          playlistTracks,
+        )..where((pt) => pt.playlistId.equals(dup.id))).go();
         await (delete(playlists)..where((p) => p.id.equals(dup.id))).go();
       }
     });
@@ -755,11 +816,12 @@ class AppDatabase extends _$AppDatabase {
   /// el banner "Your likes" los lea primero. Sin FK activa, el cleanup
   /// buggy anterior dejaba estos huérfanos al borrar la favorito.
   Future<void> rescueOrphanedPlaylistTracks() async {
-    final favs = await (select(playlists)
-          ..where((p) => p.isFavorites.equals(true))
-          ..orderBy([(p) => OrderingTerm.asc(p.id)])
-          ..limit(1))
-        .get();
+    final favs =
+        await (select(playlists)
+              ..where((p) => p.isFavorites.equals(true))
+              ..orderBy([(p) => OrderingTerm.asc(p.id)])
+              ..limit(1))
+            .get();
     if (favs.isEmpty) return;
     final keepId = favs.first.id;
 
@@ -770,15 +832,15 @@ class AppDatabase extends _$AppDatabase {
         playlists.id.equalsExp(playlistTracks.playlistId),
         useColumns: false,
       ),
-    ])..where(playlists.id.isNull()))
-        .get();
+    ])..where(playlists.id.isNull())).get();
     if (orphanRows.isEmpty) return;
 
-    var nextPos = await (selectOnly(playlistTracks)
-          ..addColumns([playlistTracks.position.max()])
-          ..where(playlistTracks.playlistId.equals(keepId)))
-        .map((row) => row.read(playlistTracks.position.max()) ?? 0)
-        .getSingle();
+    var nextPos =
+        await (selectOnly(playlistTracks)
+              ..addColumns([playlistTracks.position.max()])
+              ..where(playlistTracks.playlistId.equals(keepId)))
+            .map((row) => row.read(playlistTracks.position.max()) ?? 0)
+            .getSingle();
 
     await transaction(() async {
       for (final row in orphanRows) {
@@ -793,9 +855,9 @@ class AppDatabase extends _$AppDatabase {
           ),
         );
         nextPos++;
-        await (delete(playlistTracks)
-              ..where((pt) => pt.id.equals(orphan.id)))
-            .go();
+        await (delete(
+          playlistTracks,
+        )..where((pt) => pt.id.equals(orphan.id))).go();
       }
     });
   }
@@ -819,9 +881,7 @@ class AppDatabase extends _$AppDatabase {
   /// Tracks by id in ONE query (backfill of the downloads metadata table).
   Future<Map<String, TrackRow>> tracksByIds(List<String> ids) async {
     if (ids.isEmpty) return const {};
-    final rows = await (select(
-      tracks,
-    )..where((t) => t.id.isIn(ids))).get();
+    final rows = await (select(tracks)..where((t) => t.id.isIn(ids))).get();
     return {for (final r in rows) r.id: r};
   }
 
@@ -903,25 +963,26 @@ class AppDatabase extends _$AppDatabase {
   Future<List<(String, String)>> libraryAlbumSeeds({int limit = 12}) async {
     final countExp = tracks.id.count();
     final recencyExp = playlistTracks.position.max();
-    final query = selectOnly(tracks).join([
-      innerJoin(playlistTracks, playlistTracks.trackId.equalsExp(tracks.id)),
-    ])
-      ..addColumns([tracks.album, tracks.artist, countExp, recencyExp])
-      ..where(tracks.album.isNull().not() & tracks.album.equals('').not())
-      ..groupBy([tracks.album, tracks.artist])
-      ..orderBy([
-        OrderingTerm.desc(recencyExp),
-        OrderingTerm.desc(countExp),
-        OrderingTerm.desc(tracks.album),
-      ])
-      ..limit(limit);
+    final query =
+        selectOnly(tracks).join([
+            innerJoin(
+              playlistTracks,
+              playlistTracks.trackId.equalsExp(tracks.id),
+            ),
+          ])
+          ..addColumns([tracks.album, tracks.artist, countExp, recencyExp])
+          ..where(tracks.album.isNull().not() & tracks.album.equals('').not())
+          ..groupBy([tracks.album, tracks.artist])
+          ..orderBy([
+            OrderingTerm.desc(recencyExp),
+            OrderingTerm.desc(countExp),
+            OrderingTerm.desc(tracks.album),
+          ])
+          ..limit(limit);
     final rows = await query.get();
     return [
       for (final row in rows)
-        (
-          row.read(tracks.album)!,
-          row.read(tracks.artist) ?? '',
-        ),
+        (row.read(tracks.album)!, row.read(tracks.artist) ?? ''),
     ];
   }
 
@@ -935,9 +996,7 @@ class AppDatabase extends _$AppDatabase {
     final query =
         (select(playlistTracks)
               ..where((pt) => pt.playlistId.equals(playlistId))
-              ..orderBy([
-                (pt) => OrderingTerm.desc(pt.position),
-              ])
+              ..orderBy([(pt) => OrderingTerm.desc(pt.position)])
               ..limit(limit))
             .join([
               innerJoin(tracks, tracks.id.equalsExp(playlistTracks.trackId)),
@@ -977,9 +1036,7 @@ class AppDatabase extends _$AppDatabase {
     String? thumbnailUrl,
   }) async {
     try {
-      await into(
-        artistVisits,
-      ).insertOnConflictUpdate(
+      await into(artistVisits).insertOnConflictUpdate(
         ArtistVisitsCompanion.insert(
           id: id,
           name: name,
@@ -1010,16 +1067,32 @@ class AppDatabase extends _$AppDatabase {
   }) async {
     if (seconds <= 0) return;
     // Ensure the track exists (chunks may arrive for tracks not yet cached).
-    final exists = await (select(tracks)
-          ..where((t) => t.id.equals(trackId)))
-        .getSingleOrNull();
+    final exists = await (select(
+      tracks,
+    )..where((t) => t.id.equals(trackId))).getSingleOrNull();
     if (exists == null) return;
+    final playlist = playlistId == null
+        ? null
+        : await (select(
+            playlists,
+          )..where((p) => p.id.equals(playlistId))).getSingleOrNull();
     await into(listenSessions).insert(
       ListenSessionsCompanion.insert(
         trackId: trackId,
         seconds: seconds,
         playlistId: Value(playlistId),
-        listenedAt: DateTime.now(),
+        listenedAt: DateTime.now().toUtc(),
+        syncId: Value(_newSyncId()),
+        playlistKey: Value(
+          playlist == null
+              ? null
+              : playlistSyncKey(
+                  isFavorites: playlist.isFavorites,
+                  createdAt: playlist.createdAt,
+                ),
+        ),
+        playlistName: Value(playlist?.name),
+        playlistCoverUrl: Value(playlist?.coverUrl),
       ),
     );
   }
@@ -1045,20 +1118,23 @@ class AppDatabase extends _$AppDatabase {
     int limit = 10,
   }) async {
     final total = listenSessions.seconds.sum();
-    final query = selectOnly(listenSessions).join(
-      [
-        innerJoin(tracks, tracks.id.equalsExp(listenSessions.trackId)),
-      ],
-    );
-    query.addColumns([tracks.id, tracks.title, tracks.artist,
-      tracks.durationSeconds, tracks.thumbnailUrl, tracks.album, total]);
+    final query = selectOnly(
+      listenSessions,
+    ).join([innerJoin(tracks, tracks.id.equalsExp(listenSessions.trackId))]);
+    query.addColumns([
+      tracks.id,
+      tracks.title,
+      tracks.artist,
+      tracks.durationSeconds,
+      tracks.thumbnailUrl,
+      tracks.album,
+      total,
+    ]);
     query.groupBy([tracks.id]);
     query.orderBy([OrderingTerm.desc(total)]);
     query.limit(limit);
     if (since != null) {
-      query.where(
-        listenSessions.listenedAt.isBiggerThanValue(since),
-      );
+      query.where(listenSessions.listenedAt.isBiggerThanValue(since));
     }
     final rows = await query.get();
     return [
@@ -1085,9 +1161,9 @@ class AppDatabase extends _$AppDatabase {
     int limit = 10,
   }) async {
     final total = listenSessions.seconds.sum();
-    final query = selectOnly(listenSessions).join(
-      [innerJoin(tracks, tracks.id.equalsExp(listenSessions.trackId))],
-    );
+    final query = selectOnly(
+      listenSessions,
+    ).join([innerJoin(tracks, tracks.id.equalsExp(listenSessions.trackId))]);
     query.addColumns([tracks.artist, total]);
     query.groupBy([tracks.artist]);
     query.orderBy([OrderingTerm.desc(total)]);
@@ -1103,37 +1179,56 @@ class AppDatabase extends _$AppDatabase {
   }
 
   /// Segundos de escucha agrupados por playlist, top [limit] primero.
-  /// Playlists borradas después caen fuera del join; filas sin playlist
-  /// cuentan bajo el bucket "cola/sin playlist" con id -1.
+  /// Agrupa por la identidad estable de la playlist para sumar escuchas de
+  /// varios dispositivos; si la playlist ya no existe localmente conserva el
+  /// bucket "Playlist eliminada" para filas locales.
   Future<List<RecapPlaylistEntry>> topListenedPlaylists({
     DateTime? since,
     int limit = 10,
   }) async {
-    final total = listenSessions.seconds.sum();
-    final query = selectOnly(listenSessions).join(
-      [
-        leftOuterJoin(
-          playlists,
-          playlists.id.equalsExp(listenSessions.playlistId),
-        ),
+    final sinceSeconds = since?.toUtc().millisecondsSinceEpoch;
+    final sinceParam = sinceSeconds == null ? '' : 'WHERE ls.listened_at > ?';
+    final rows = await customSelect(
+      '''
+SELECT
+  MAX(ls.playlist_id) AS playlist_id,
+  MAX(ls.playlist_name) AS snapshot_name,
+  MAX(ls.playlist_cover_url) AS snapshot_cover,
+  MAX(p.name) AS current_name,
+  MAX(p.cover_url) AS current_cover,
+  SUM(ls.seconds) AS total_seconds,
+  MAX(CASE WHEN ls.playlist_id IS NOT NULL THEN 1 ELSE 0 END) AS has_local_id
+FROM listen_sessions ls
+LEFT JOIN playlists p ON p.id = ls.playlist_id
+$sinceParam
+GROUP BY COALESCE(
+  ls.playlist_key,
+  CASE WHEN ls.playlist_id IS NULL THEN 'none' ELSE 'id:' || ls.playlist_id END
+)
+ORDER BY total_seconds DESC
+LIMIT ?
+''',
+      variables: [
+        if (sinceSeconds != null) Variable<int>(sinceSeconds ~/ 1000),
+        Variable<int>(limit),
       ],
-    );
-    query.addColumns([listenSessions.playlistId, playlists.name, playlists.coverUrl, total]);
-    query.groupBy([listenSessions.playlistId, playlists.name, playlists.coverUrl]);
-    query.orderBy([OrderingTerm.desc(total)]);
-    query.limit(limit);
-    if (since != null) {
-      query.where(listenSessions.listenedAt.isBiggerThanValue(since));
-    }
-    final rows = await query.get();
+      readsFrom: {listenSessions, playlists},
+    ).get();
     return [
       for (final row in rows)
-        RecapPlaylistEntry(
-          playlistId: row.read(listenSessions.playlistId),
-          name: row.read(playlists.name) ?? '',
-          coverUrl: row.read(playlists.coverUrl),
-          seconds: row.read(total) ?? 0,
-        ),
+        () {
+          final hasLocalId = (row.read<int?>('has_local_id') ?? 0) != 0;
+          final currentName = row.read<String?>('current_name');
+          final currentCover = row.read<String?>('current_cover');
+          final snapshotName = row.read<String?>('snapshot_name');
+          final snapshotCover = row.read<String?>('snapshot_cover');
+          return RecapPlaylistEntry(
+            playlistId: row.read<int?>('playlist_id'),
+            name: currentName ?? (hasLocalId ? null : snapshotName) ?? '',
+            coverUrl: currentCover ?? (hasLocalId ? null : snapshotCover),
+            seconds: row.read<int?>('total_seconds') ?? 0,
+          );
+        }(),
     ];
   }
 
@@ -1141,20 +1236,18 @@ class AppDatabase extends _$AppDatabase {
 
   /// Álbumes guardados, el más reciente primero: sección de la biblioteca.
   Stream<List<YtmAlbum>> watchSavedAlbums() {
-    return savedAlbums.select()
-        .watch()
-        .map(
-          (rows) => [
-            for (final r in rows)
-              YtmAlbum(
-                playlistId: r.id,
-                title: r.title,
-                thumbnailUrl: r.thumbnailUrl,
-                year: r.year,
-                isSingle: r.isSingle,
-              ),
-          ],
-        );
+    return savedAlbums.select().watch().map(
+      (rows) => [
+        for (final r in rows)
+          YtmAlbum(
+            playlistId: r.id,
+            title: r.title,
+            thumbnailUrl: r.thumbnailUrl,
+            year: r.year,
+            isSingle: r.isSingle,
+          ),
+      ],
+    );
   }
 
   /// Guarda (o re-guarda: actualiza metadatos y pasa al frente) un álbum.
@@ -1178,9 +1271,9 @@ class AppDatabase extends _$AppDatabase {
 
   /// `true` si el playlistId está guardado (estado del corazón).
   Future<bool> isAlbumSaved(String playlistId) async {
-    final row =
-        await (select(savedAlbums)..where((u) => u.id.equals(playlistId)))
-            .getSingleOrNull();
+    final row = await (select(
+      savedAlbums,
+    )..where((u) => u.id.equals(playlistId))).getSingleOrNull();
     return row != null;
   }
 
@@ -1196,6 +1289,321 @@ class AppDatabase extends _$AppDatabase {
     );
   }
 
+  // ── sincronización entre dispositivos ───────────────────────────────
+
+  /// Exporta playlists, pistas y orden en el modelo usado por el merge.
+  Future<List<SyncPlaylist>> exportPlaylistsForSync() async {
+    final playlistRows = await select(playlists).get();
+    final playlistTrackRows = await select(playlistTracks).get();
+    final trackRows = await select(tracks).get();
+    final tracksById = {for (final t in trackRows) t.id: t};
+    final grouped = <int, List<PlaylistTrackRow>>{};
+    for (final pt in playlistTrackRows) {
+      grouped.putIfAbsent(pt.playlistId, () => []).add(pt);
+    }
+    return [
+      for (final p in playlistRows)
+        SyncPlaylist(
+          localId: p.id,
+          name: p.name,
+          description: p.description,
+          coverUrl: p.coverUrl,
+          createdAt: p.createdAt.toUtc(),
+          isFavorites: p.isFavorites,
+          tracks: () {
+            final rows = [...?grouped[p.id]]
+              ..sort((a, b) => a.position.compareTo(b.position));
+            return [
+              for (final row in rows)
+                if (tracksById[row.trackId] case final t?)
+                  SyncTrack(
+                    id: t.id,
+                    title: t.title,
+                    artist: t.artist,
+                    durationSeconds: t.durationSeconds,
+                    album: t.album,
+                    thumbnailUrl: t.thumbnailUrl,
+                  ),
+            ];
+          }(),
+        ),
+    ];
+  }
+
+  /// Exporta todas las canciones de la biblioteca (incluidas las que no
+  /// pertenecen a ninguna playlist, como el historial) para sincronizarlas.
+  Future<List<SyncTrack>> exportLibraryTracksForSync() async {
+    final rows = await select(tracks).get();
+    return [
+      for (final t in rows)
+        SyncTrack(
+          id: t.id,
+          title: t.title,
+          artist: t.artist,
+          durationSeconds: t.durationSeconds,
+          album: t.album,
+          thumbnailUrl: t.thumbnailUrl,
+        ),
+    ];
+  }
+
+  /// Inserta o enriquece canciones importadas de otro dispositivo.
+  Future<void> applySyncedLibraryTracks(List<SyncTrack> syncedTracks) async {
+    await transaction(() async {
+      for (final track in syncedTracks) {
+        await _upsertSyncedTrack(track);
+      }
+    });
+  }
+
+  /// Exporta todos los chunks de escucha con metadatos de pista y playlist
+  /// para sincronizar el recap entre dispositivos.
+  Future<List<SyncListenSession>> exportListenSessionsForSync() async {
+    final sessionRows = await select(listenSessions).get();
+    final trackRows = await select(tracks).get();
+    final playlistRows = await select(playlists).get();
+    final tracksById = {for (final t in trackRows) t.id: t};
+    final playlistsById = {for (final p in playlistRows) p.id: p};
+    final result = <SyncListenSession>[];
+    for (final session in sessionRows) {
+      var syncId = session.syncId;
+      if (syncId == null || syncId.isEmpty) {
+        syncId = _newSyncId();
+        await (update(listenSessions)..where((s) => s.id.equals(session.id)))
+            .write(ListenSessionsCompanion(syncId: Value(syncId)));
+      }
+      final track = tracksById[session.trackId];
+      if (track == null) continue;
+      final playlist = session.playlistId == null
+          ? null
+          : playlistsById[session.playlistId!];
+      final key = playlist != null
+          ? playlistSyncKey(
+              isFavorites: playlist.isFavorites,
+              createdAt: playlist.createdAt,
+            )
+          : session.playlistKey;
+      final name = playlist?.name ?? session.playlistName;
+      final cover = playlist?.coverUrl ?? session.playlistCoverUrl;
+      result.add(
+        SyncListenSession(
+          id: syncId,
+          trackId: session.trackId,
+          title: track.title,
+          artist: track.artist,
+          durationSeconds: track.durationSeconds,
+          album: track.album,
+          thumbnailUrl: track.thumbnailUrl,
+          seconds: session.seconds,
+          listenedAt: session.listenedAt.toUtc(),
+          playlistKey: key,
+          playlistName: name,
+          playlistCoverUrl: cover,
+        ),
+      );
+    }
+    return result;
+  }
+
+  /// Inserta los chunks remotos que falten y enriquece los locales. Las
+  /// sesiones importadas mantienen su [syncId] para no duplicarse.
+  Future<void> applySyncedListenSessions(
+    List<SyncListenSession> sessions,
+  ) async {
+    await transaction(() async {
+      final playlistRows = await select(playlists).get();
+      final playlistByKey = {
+        for (final p in playlistRows)
+          playlistSyncKey(
+            isFavorites: p.isFavorites,
+            createdAt: p.createdAt,
+          ): p,
+      };
+      final existingRows = await select(listenSessions).get();
+      final existingBySyncId = {
+        for (final row in existingRows)
+          if (row.syncId != null && row.syncId!.isNotEmpty) row.syncId!: row,
+      };
+      final seen = <String>{};
+      for (final session in sessions) {
+        if (!seen.add(session.id)) continue;
+        final existing = existingBySyncId[session.id];
+        final matchedPlaylist = session.playlistKey == null
+            ? null
+            : playlistByKey[session.playlistKey];
+        if (existing != null) {
+          final needPlaylistId =
+              existing.playlistId == null && matchedPlaylist != null;
+          final needSnapshots =
+              existing.playlistKey == null &&
+              (session.playlistKey != null ||
+                  session.playlistName != null);
+          if (needPlaylistId || needSnapshots) {
+            await (update(
+              listenSessions,
+            )..where((s) => s.id.equals(existing.id))).write(
+              ListenSessionsCompanion(
+                playlistId: needPlaylistId
+                    ? Value(matchedPlaylist.id)
+                    : const Value.absent(),
+                playlistKey: needSnapshots
+                    ? Value(session.playlistKey ?? existing.playlistKey)
+                    : const Value.absent(),
+                playlistName: needSnapshots
+                    ? Value(session.playlistName ?? existing.playlistName)
+                    : const Value.absent(),
+                playlistCoverUrl: needSnapshots
+                    ? Value(
+                        session.playlistCoverUrl ?? existing.playlistCoverUrl,
+                      )
+                    : const Value.absent(),
+              ),
+            );
+          }
+          continue;
+        }
+        await _upsertSyncedTrack(
+          SyncTrack(
+            id: session.trackId,
+            title: session.title,
+            artist: session.artist,
+            durationSeconds: session.durationSeconds,
+            album: session.album,
+            thumbnailUrl: session.thumbnailUrl,
+          ),
+        );
+        await into(listenSessions).insert(
+          ListenSessionsCompanion.insert(
+            trackId: session.trackId,
+            seconds: session.seconds,
+            playlistId: Value(matchedPlaylist?.id),
+            listenedAt: session.listenedAt.toUtc(),
+            syncId: Value(session.id),
+            playlistKey: Value(session.playlistKey),
+            playlistName: Value(session.playlistName),
+            playlistCoverUrl: Value(session.playlistCoverUrl),
+          ),
+        );
+      }
+    });
+  }
+
+  /// Aplica el resultado del merge de playlists de forma atómica.
+  Future<void> applySyncedPlaylists({
+    required List<SyncPlaylist> syncedPlaylists,
+    Set<int> deleteLocalIds = const {},
+  }) async {
+    await transaction(() async {
+      for (final id in deleteLocalIds) {
+        await (delete(
+          playlistTracks,
+        )..where((pt) => pt.playlistId.equals(id))).go();
+        await (delete(playlists)..where((p) => p.id.equals(id))).go();
+      }
+
+      final existingRows = await select(playlists).get();
+      final existingById = {for (final p in existingRows) p.id: p};
+      int? favoritesId;
+      for (final p in existingRows) {
+        if (p.isFavorites) {
+          favoritesId = p.id;
+          break;
+        }
+      }
+
+      for (final synced in syncedPlaylists) {
+        var targetId = synced.localId;
+        if (targetId != null && !existingById.containsKey(targetId)) {
+          targetId = null;
+        }
+        if (synced.isFavorites && targetId == null) {
+          targetId = favoritesId;
+        }
+
+        if (targetId != null) {
+          final id = targetId;
+          await (update(playlists)..where((p) => p.id.equals(id))).write(
+            PlaylistsCompanion(
+              name: Value(synced.name),
+              description: Value(synced.description),
+              coverUrl: Value(synced.coverUrl),
+              isFavorites: Value(synced.isFavorites),
+            ),
+          );
+        } else {
+          final inserted = await into(playlists).insert(
+            PlaylistsCompanion.insert(
+              name: synced.name,
+              description: Value(synced.description),
+              coverUrl: Value(synced.coverUrl),
+              isFavorites: Value(synced.isFavorites),
+              createdAt: Value(synced.createdAt),
+            ),
+          );
+          targetId = inserted;
+          if (synced.isFavorites) favoritesId = inserted;
+        }
+
+        final playlistId = targetId;
+        await (delete(
+          playlistTracks,
+        )..where((pt) => pt.playlistId.equals(playlistId))).go();
+
+        var position = 1;
+        for (final syncedTrack in synced.tracks) {
+          await _upsertSyncedTrack(syncedTrack);
+          await into(playlistTracks).insert(
+            PlaylistTracksCompanion.insert(
+              playlistId: playlistId,
+              trackId: syncedTrack.id,
+              position: position++,
+            ),
+          );
+        }
+      }
+    });
+  }
+
+  Future<void> _upsertSyncedTrack(SyncTrack synced) async {
+    final existing = await (select(
+      tracks,
+    )..where((t) => t.id.equals(synced.id))).getSingleOrNull();
+    if (existing == null) {
+      await into(tracks).insert(
+        TracksCompanion.insert(
+          id: synced.id,
+          title: synced.title,
+          artist: Value(synced.artist),
+          durationSeconds: Value(synced.durationSeconds),
+          thumbnailUrl: Value(synced.thumbnailUrl),
+          album: Value(synced.album),
+        ),
+      );
+      return;
+    }
+
+    final title = existing.title.isNotEmpty ? existing.title : synced.title;
+    final artist = existing.artist.isNotEmpty ? existing.artist : synced.artist;
+    final duration = existing.durationSeconds ?? synced.durationSeconds;
+    final thumbnail = existing.thumbnailUrl ?? synced.thumbnailUrl;
+    final album = existing.album ?? synced.album;
+    if (title != existing.title ||
+        artist != existing.artist ||
+        duration != existing.durationSeconds ||
+        thumbnail != existing.thumbnailUrl ||
+        album != existing.album) {
+      await (update(tracks)..where((t) => t.id.equals(synced.id))).write(
+        TracksCompanion(
+          title: Value(title),
+          artist: Value(artist),
+          durationSeconds: Value(duration),
+          thumbnailUrl: Value(thumbnail),
+          album: Value(album),
+        ),
+      );
+    }
+  }
+
   // ── helpers ──────────────────────────────────────────────────────────
   Track _trackFromRow(TrackRow row) {
     return Track(
@@ -1209,4 +1617,13 @@ class AppDatabase extends _$AppDatabase {
       album: row.album,
     );
   }
+}
+
+final Random _syncIdRandom = Random.secure();
+
+String _newSyncId() {
+  final timestamp = DateTime.now().toUtc().microsecondsSinceEpoch.toRadixString(16);
+  final a = _syncIdRandom.nextInt(1 << 32).toRadixString(16).padLeft(8, '0');
+  final b = _syncIdRandom.nextInt(1 << 32).toRadixString(16).padLeft(8, '0');
+  return '$timestamp$a$b';
 }

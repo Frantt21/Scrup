@@ -250,13 +250,13 @@ class TrackRow extends DataClass implements Insertable<TrackRow> {
   final int? durationSeconds;
   final String? thumbnailUrl;
 
-  /// Album enriched via Deezer (null until it has been enriched).
+  /// Álbum enriquecido via Deezer (nulo hasta que se enriquece).
   final String? album;
   final DateTime? lastPlayed;
   final int playCount;
 
-  /// YouTube channel id (UC…) of the artist, learned from InnerTube search
-  /// rows or the track-owner lookup; powers recap artist avatars.
+  /// Canal del artista (UC…), aprendido de InnerTube o del propietario de
+  /// la pista; alimenta los avatares del recap.
   final String? artistChannelId;
   const TrackRow({
     required this.id,
@@ -1047,16 +1047,16 @@ class PlaylistRow extends DataClass implements Insertable<PlaylistRow> {
   final String name;
   final DateTime createdAt;
 
-  /// Playlist cover (URL of the artwork of one of its songs, or null if none yet).
+  /// Portada de la playlist (artwork de una de sus canciones, o nulo).
   final String? coverUrl;
 
-  /// Optional description written by the user.
+  /// Descripción opcional del usuario.
   final String? description;
 
-  /// Special Favorites playlist (always last, cannot be deleted).
+  /// Playlist especial de Favoritos (siempre al final, no borrable).
   final bool isFavorites;
 
-  /// Last time the playlist was played (for the home recent playlists section).
+  /// Última reproducción de la playlist (home "recientes").
   final DateTime? lastPlayedAt;
   const PlaylistRow({
     required this.id,
@@ -3120,6 +3120,48 @@ class $ListenSessionsTable extends ListenSessions
     type: DriftSqlType.dateTime,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _syncIdMeta = const VerificationMeta('syncId');
+  @override
+  late final GeneratedColumn<String> syncId = GeneratedColumn<String>(
+    'sync_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _playlistKeyMeta = const VerificationMeta(
+    'playlistKey',
+  );
+  @override
+  late final GeneratedColumn<String> playlistKey = GeneratedColumn<String>(
+    'playlist_key',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _playlistNameMeta = const VerificationMeta(
+    'playlistName',
+  );
+  @override
+  late final GeneratedColumn<String> playlistName = GeneratedColumn<String>(
+    'playlist_name',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _playlistCoverUrlMeta = const VerificationMeta(
+    'playlistCoverUrl',
+  );
+  @override
+  late final GeneratedColumn<String> playlistCoverUrl = GeneratedColumn<String>(
+    'playlist_cover_url',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -3127,6 +3169,10 @@ class $ListenSessionsTable extends ListenSessions
     playlistId,
     seconds,
     listenedAt,
+    syncId,
+    playlistKey,
+    playlistName,
+    playlistCoverUrl,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -3173,6 +3219,39 @@ class $ListenSessionsTable extends ListenSessions
     } else if (isInserting) {
       context.missing(_listenedAtMeta);
     }
+    if (data.containsKey('sync_id')) {
+      context.handle(
+        _syncIdMeta,
+        syncId.isAcceptableOrUnknown(data['sync_id']!, _syncIdMeta),
+      );
+    }
+    if (data.containsKey('playlist_key')) {
+      context.handle(
+        _playlistKeyMeta,
+        playlistKey.isAcceptableOrUnknown(
+          data['playlist_key']!,
+          _playlistKeyMeta,
+        ),
+      );
+    }
+    if (data.containsKey('playlist_name')) {
+      context.handle(
+        _playlistNameMeta,
+        playlistName.isAcceptableOrUnknown(
+          data['playlist_name']!,
+          _playlistNameMeta,
+        ),
+      );
+    }
+    if (data.containsKey('playlist_cover_url')) {
+      context.handle(
+        _playlistCoverUrlMeta,
+        playlistCoverUrl.isAcceptableOrUnknown(
+          data['playlist_cover_url']!,
+          _playlistCoverUrlMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -3202,6 +3281,22 @@ class $ListenSessionsTable extends ListenSessions
         DriftSqlType.dateTime,
         data['${effectivePrefix}listened_at'],
       )!,
+      syncId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}sync_id'],
+      ),
+      playlistKey: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}playlist_key'],
+      ),
+      playlistName: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}playlist_name'],
+      ),
+      playlistCoverUrl: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}playlist_cover_url'],
+      ),
     );
   }
 
@@ -3218,12 +3313,25 @@ class ListenSessionRow extends DataClass
   final int? playlistId;
   final int seconds;
   final DateTime listenedAt;
+
+  /// Identidad global del chunk para sincronizar el recap sin duplicados.
+  final String? syncId;
+
+  /// Identidad estable de la playlist en el momento de escuchar (`favorites`
+  /// o `created:<segundos UTC>`), aunque luego se borre o cambie de id local.
+  final String? playlistKey;
+  final String? playlistName;
+  final String? playlistCoverUrl;
   const ListenSessionRow({
     required this.id,
     required this.trackId,
     this.playlistId,
     required this.seconds,
     required this.listenedAt,
+    this.syncId,
+    this.playlistKey,
+    this.playlistName,
+    this.playlistCoverUrl,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -3235,6 +3343,18 @@ class ListenSessionRow extends DataClass
     }
     map['seconds'] = Variable<int>(seconds);
     map['listened_at'] = Variable<DateTime>(listenedAt);
+    if (!nullToAbsent || syncId != null) {
+      map['sync_id'] = Variable<String>(syncId);
+    }
+    if (!nullToAbsent || playlistKey != null) {
+      map['playlist_key'] = Variable<String>(playlistKey);
+    }
+    if (!nullToAbsent || playlistName != null) {
+      map['playlist_name'] = Variable<String>(playlistName);
+    }
+    if (!nullToAbsent || playlistCoverUrl != null) {
+      map['playlist_cover_url'] = Variable<String>(playlistCoverUrl);
+    }
     return map;
   }
 
@@ -3247,6 +3367,18 @@ class ListenSessionRow extends DataClass
           : Value(playlistId),
       seconds: Value(seconds),
       listenedAt: Value(listenedAt),
+      syncId: syncId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(syncId),
+      playlistKey: playlistKey == null && nullToAbsent
+          ? const Value.absent()
+          : Value(playlistKey),
+      playlistName: playlistName == null && nullToAbsent
+          ? const Value.absent()
+          : Value(playlistName),
+      playlistCoverUrl: playlistCoverUrl == null && nullToAbsent
+          ? const Value.absent()
+          : Value(playlistCoverUrl),
     );
   }
 
@@ -3261,6 +3393,10 @@ class ListenSessionRow extends DataClass
       playlistId: serializer.fromJson<int?>(json['playlistId']),
       seconds: serializer.fromJson<int>(json['seconds']),
       listenedAt: serializer.fromJson<DateTime>(json['listenedAt']),
+      syncId: serializer.fromJson<String?>(json['syncId']),
+      playlistKey: serializer.fromJson<String?>(json['playlistKey']),
+      playlistName: serializer.fromJson<String?>(json['playlistName']),
+      playlistCoverUrl: serializer.fromJson<String?>(json['playlistCoverUrl']),
     );
   }
   @override
@@ -3272,6 +3408,10 @@ class ListenSessionRow extends DataClass
       'playlistId': serializer.toJson<int?>(playlistId),
       'seconds': serializer.toJson<int>(seconds),
       'listenedAt': serializer.toJson<DateTime>(listenedAt),
+      'syncId': serializer.toJson<String?>(syncId),
+      'playlistKey': serializer.toJson<String?>(playlistKey),
+      'playlistName': serializer.toJson<String?>(playlistName),
+      'playlistCoverUrl': serializer.toJson<String?>(playlistCoverUrl),
     };
   }
 
@@ -3281,12 +3421,22 @@ class ListenSessionRow extends DataClass
     Value<int?> playlistId = const Value.absent(),
     int? seconds,
     DateTime? listenedAt,
+    Value<String?> syncId = const Value.absent(),
+    Value<String?> playlistKey = const Value.absent(),
+    Value<String?> playlistName = const Value.absent(),
+    Value<String?> playlistCoverUrl = const Value.absent(),
   }) => ListenSessionRow(
     id: id ?? this.id,
     trackId: trackId ?? this.trackId,
     playlistId: playlistId.present ? playlistId.value : this.playlistId,
     seconds: seconds ?? this.seconds,
     listenedAt: listenedAt ?? this.listenedAt,
+    syncId: syncId.present ? syncId.value : this.syncId,
+    playlistKey: playlistKey.present ? playlistKey.value : this.playlistKey,
+    playlistName: playlistName.present ? playlistName.value : this.playlistName,
+    playlistCoverUrl: playlistCoverUrl.present
+        ? playlistCoverUrl.value
+        : this.playlistCoverUrl,
   );
   ListenSessionRow copyWithCompanion(ListenSessionsCompanion data) {
     return ListenSessionRow(
@@ -3299,6 +3449,16 @@ class ListenSessionRow extends DataClass
       listenedAt: data.listenedAt.present
           ? data.listenedAt.value
           : this.listenedAt,
+      syncId: data.syncId.present ? data.syncId.value : this.syncId,
+      playlistKey: data.playlistKey.present
+          ? data.playlistKey.value
+          : this.playlistKey,
+      playlistName: data.playlistName.present
+          ? data.playlistName.value
+          : this.playlistName,
+      playlistCoverUrl: data.playlistCoverUrl.present
+          ? data.playlistCoverUrl.value
+          : this.playlistCoverUrl,
     );
   }
 
@@ -3309,13 +3469,27 @@ class ListenSessionRow extends DataClass
           ..write('trackId: $trackId, ')
           ..write('playlistId: $playlistId, ')
           ..write('seconds: $seconds, ')
-          ..write('listenedAt: $listenedAt')
+          ..write('listenedAt: $listenedAt, ')
+          ..write('syncId: $syncId, ')
+          ..write('playlistKey: $playlistKey, ')
+          ..write('playlistName: $playlistName, ')
+          ..write('playlistCoverUrl: $playlistCoverUrl')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode => Object.hash(id, trackId, playlistId, seconds, listenedAt);
+  int get hashCode => Object.hash(
+    id,
+    trackId,
+    playlistId,
+    seconds,
+    listenedAt,
+    syncId,
+    playlistKey,
+    playlistName,
+    playlistCoverUrl,
+  );
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -3324,7 +3498,11 @@ class ListenSessionRow extends DataClass
           other.trackId == this.trackId &&
           other.playlistId == this.playlistId &&
           other.seconds == this.seconds &&
-          other.listenedAt == this.listenedAt);
+          other.listenedAt == this.listenedAt &&
+          other.syncId == this.syncId &&
+          other.playlistKey == this.playlistKey &&
+          other.playlistName == this.playlistName &&
+          other.playlistCoverUrl == this.playlistCoverUrl);
 }
 
 class ListenSessionsCompanion extends UpdateCompanion<ListenSessionRow> {
@@ -3333,12 +3511,20 @@ class ListenSessionsCompanion extends UpdateCompanion<ListenSessionRow> {
   final Value<int?> playlistId;
   final Value<int> seconds;
   final Value<DateTime> listenedAt;
+  final Value<String?> syncId;
+  final Value<String?> playlistKey;
+  final Value<String?> playlistName;
+  final Value<String?> playlistCoverUrl;
   const ListenSessionsCompanion({
     this.id = const Value.absent(),
     this.trackId = const Value.absent(),
     this.playlistId = const Value.absent(),
     this.seconds = const Value.absent(),
     this.listenedAt = const Value.absent(),
+    this.syncId = const Value.absent(),
+    this.playlistKey = const Value.absent(),
+    this.playlistName = const Value.absent(),
+    this.playlistCoverUrl = const Value.absent(),
   });
   ListenSessionsCompanion.insert({
     this.id = const Value.absent(),
@@ -3346,6 +3532,10 @@ class ListenSessionsCompanion extends UpdateCompanion<ListenSessionRow> {
     this.playlistId = const Value.absent(),
     required int seconds,
     required DateTime listenedAt,
+    this.syncId = const Value.absent(),
+    this.playlistKey = const Value.absent(),
+    this.playlistName = const Value.absent(),
+    this.playlistCoverUrl = const Value.absent(),
   }) : trackId = Value(trackId),
        seconds = Value(seconds),
        listenedAt = Value(listenedAt);
@@ -3355,6 +3545,10 @@ class ListenSessionsCompanion extends UpdateCompanion<ListenSessionRow> {
     Expression<int>? playlistId,
     Expression<int>? seconds,
     Expression<DateTime>? listenedAt,
+    Expression<String>? syncId,
+    Expression<String>? playlistKey,
+    Expression<String>? playlistName,
+    Expression<String>? playlistCoverUrl,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
@@ -3362,6 +3556,10 @@ class ListenSessionsCompanion extends UpdateCompanion<ListenSessionRow> {
       if (playlistId != null) 'playlist_id': playlistId,
       if (seconds != null) 'seconds': seconds,
       if (listenedAt != null) 'listened_at': listenedAt,
+      if (syncId != null) 'sync_id': syncId,
+      if (playlistKey != null) 'playlist_key': playlistKey,
+      if (playlistName != null) 'playlist_name': playlistName,
+      if (playlistCoverUrl != null) 'playlist_cover_url': playlistCoverUrl,
     });
   }
 
@@ -3371,6 +3569,10 @@ class ListenSessionsCompanion extends UpdateCompanion<ListenSessionRow> {
     Value<int?>? playlistId,
     Value<int>? seconds,
     Value<DateTime>? listenedAt,
+    Value<String?>? syncId,
+    Value<String?>? playlistKey,
+    Value<String?>? playlistName,
+    Value<String?>? playlistCoverUrl,
   }) {
     return ListenSessionsCompanion(
       id: id ?? this.id,
@@ -3378,6 +3580,10 @@ class ListenSessionsCompanion extends UpdateCompanion<ListenSessionRow> {
       playlistId: playlistId ?? this.playlistId,
       seconds: seconds ?? this.seconds,
       listenedAt: listenedAt ?? this.listenedAt,
+      syncId: syncId ?? this.syncId,
+      playlistKey: playlistKey ?? this.playlistKey,
+      playlistName: playlistName ?? this.playlistName,
+      playlistCoverUrl: playlistCoverUrl ?? this.playlistCoverUrl,
     );
   }
 
@@ -3399,6 +3605,18 @@ class ListenSessionsCompanion extends UpdateCompanion<ListenSessionRow> {
     if (listenedAt.present) {
       map['listened_at'] = Variable<DateTime>(listenedAt.value);
     }
+    if (syncId.present) {
+      map['sync_id'] = Variable<String>(syncId.value);
+    }
+    if (playlistKey.present) {
+      map['playlist_key'] = Variable<String>(playlistKey.value);
+    }
+    if (playlistName.present) {
+      map['playlist_name'] = Variable<String>(playlistName.value);
+    }
+    if (playlistCoverUrl.present) {
+      map['playlist_cover_url'] = Variable<String>(playlistCoverUrl.value);
+    }
     return map;
   }
 
@@ -3409,7 +3627,11 @@ class ListenSessionsCompanion extends UpdateCompanion<ListenSessionRow> {
           ..write('trackId: $trackId, ')
           ..write('playlistId: $playlistId, ')
           ..write('seconds: $seconds, ')
-          ..write('listenedAt: $listenedAt')
+          ..write('listenedAt: $listenedAt, ')
+          ..write('syncId: $syncId, ')
+          ..write('playlistKey: $playlistKey, ')
+          ..write('playlistName: $playlistName, ')
+          ..write('playlistCoverUrl: $playlistCoverUrl')
           ..write(')'))
         .toString();
   }
@@ -6249,6 +6471,10 @@ typedef $$ListenSessionsTableCreateCompanionBuilder =
       Value<int?> playlistId,
       required int seconds,
       required DateTime listenedAt,
+      Value<String?> syncId,
+      Value<String?> playlistKey,
+      Value<String?> playlistName,
+      Value<String?> playlistCoverUrl,
     });
 typedef $$ListenSessionsTableUpdateCompanionBuilder =
     ListenSessionsCompanion Function({
@@ -6257,6 +6483,10 @@ typedef $$ListenSessionsTableUpdateCompanionBuilder =
       Value<int?> playlistId,
       Value<int> seconds,
       Value<DateTime> listenedAt,
+      Value<String?> syncId,
+      Value<String?> playlistKey,
+      Value<String?> playlistName,
+      Value<String?> playlistCoverUrl,
     });
 
 final class $$ListenSessionsTableReferences
@@ -6315,6 +6545,26 @@ class $$ListenSessionsTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
+  ColumnFilters<String> get syncId => $composableBuilder(
+    column: $table.syncId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get playlistKey => $composableBuilder(
+    column: $table.playlistKey,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get playlistName => $composableBuilder(
+    column: $table.playlistName,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get playlistCoverUrl => $composableBuilder(
+    column: $table.playlistCoverUrl,
+    builder: (column) => ColumnFilters(column),
+  );
+
   $$TracksTableFilterComposer get trackId {
     final $$TracksTableFilterComposer composer = $composerBuilder(
       composer: this,
@@ -6368,6 +6618,26 @@ class $$ListenSessionsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get syncId => $composableBuilder(
+    column: $table.syncId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get playlistKey => $composableBuilder(
+    column: $table.playlistKey,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get playlistName => $composableBuilder(
+    column: $table.playlistName,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get playlistCoverUrl => $composableBuilder(
+    column: $table.playlistCoverUrl,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   $$TracksTableOrderingComposer get trackId {
     final $$TracksTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -6414,6 +6684,24 @@ class $$ListenSessionsTableAnnotationComposer
 
   GeneratedColumn<DateTime> get listenedAt => $composableBuilder(
     column: $table.listenedAt,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get syncId =>
+      $composableBuilder(column: $table.syncId, builder: (column) => column);
+
+  GeneratedColumn<String> get playlistKey => $composableBuilder(
+    column: $table.playlistKey,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get playlistName => $composableBuilder(
+    column: $table.playlistName,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get playlistCoverUrl => $composableBuilder(
+    column: $table.playlistCoverUrl,
     builder: (column) => column,
   );
 
@@ -6476,12 +6764,20 @@ class $$ListenSessionsTableTableManager
                 Value<int?> playlistId = const Value.absent(),
                 Value<int> seconds = const Value.absent(),
                 Value<DateTime> listenedAt = const Value.absent(),
+                Value<String?> syncId = const Value.absent(),
+                Value<String?> playlistKey = const Value.absent(),
+                Value<String?> playlistName = const Value.absent(),
+                Value<String?> playlistCoverUrl = const Value.absent(),
               }) => ListenSessionsCompanion(
                 id: id,
                 trackId: trackId,
                 playlistId: playlistId,
                 seconds: seconds,
                 listenedAt: listenedAt,
+                syncId: syncId,
+                playlistKey: playlistKey,
+                playlistName: playlistName,
+                playlistCoverUrl: playlistCoverUrl,
               ),
           createCompanionCallback:
               ({
@@ -6490,12 +6786,20 @@ class $$ListenSessionsTableTableManager
                 Value<int?> playlistId = const Value.absent(),
                 required int seconds,
                 required DateTime listenedAt,
+                Value<String?> syncId = const Value.absent(),
+                Value<String?> playlistKey = const Value.absent(),
+                Value<String?> playlistName = const Value.absent(),
+                Value<String?> playlistCoverUrl = const Value.absent(),
               }) => ListenSessionsCompanion.insert(
                 id: id,
                 trackId: trackId,
                 playlistId: playlistId,
                 seconds: seconds,
                 listenedAt: listenedAt,
+                syncId: syncId,
+                playlistKey: playlistKey,
+                playlistName: playlistName,
+                playlistCoverUrl: playlistCoverUrl,
               ),
           withReferenceMapper: (p0) => p0
               .map(

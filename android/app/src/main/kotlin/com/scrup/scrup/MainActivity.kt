@@ -82,7 +82,7 @@ class MainActivity : AudioServiceActivity() {
         // Initialize youtubedl-android on startup
         Thread {
             try {
-                ytDlpHandler.init()
+                ytDlpHandler.initAndUpdate()
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to init youtubedl-android", e)
             }
