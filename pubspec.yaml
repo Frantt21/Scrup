@@ -33,6 +33,7 @@ dependencies:
   provider: ^6.1.5+1
   shared_preferences: ^2.5.5
   window_manager: ^0.5.2
+  xml: ^7.0.1
   url_launcher: ^6.3.2
   supabase_flutter: ^2.18.5
 

@@ -191,42 +191,43 @@ class CreditsCard extends StatelessWidget {
 
     // Una fila de bullet: punto de 4px + texto (envuelve dentro de la fila).
     Widget bullet(String text, {IconData? icon}) => Padding(
-          padding: const EdgeInsets.only(bottom: 5),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Padding(
-                padding: const EdgeInsets.only(top: 1),
-                child: icon != null
-                    ? Icon(
-                        icon,
-                        size: 14,
-                        color: theme.colorScheme.onSurfaceVariant,
-                      )
-                    : Container(
-                        width: 4,
-                        height: 4,
-                        margin: const EdgeInsets.only(top: 6, right: 5),
-                        decoration: BoxDecoration(
-                          color: theme.colorScheme.onSurfaceVariant
-                              .withValues(alpha: 0.8),
-                          shape: BoxShape.circle,
-                        ),
+      padding: const EdgeInsets.only(bottom: 5),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(top: 1),
+            child: icon != null
+                ? Icon(
+                    icon,
+                    size: 14,
+                    color: theme.colorScheme.onSurfaceVariant,
+                  )
+                : Container(
+                    width: 4,
+                    height: 4,
+                    margin: const EdgeInsets.only(top: 6, right: 5),
+                    decoration: BoxDecoration(
+                      color: theme.colorScheme.onSurfaceVariant.withValues(
+                        alpha: 0.8,
                       ),
-              ),
-              if (icon != null) const SizedBox(width: 7),
-              Expanded(
-                child: Text(
-                  text,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    height: 1.35,
-                    color: theme.colorScheme.onSurface.withValues(alpha: 0.92),
+                      shape: BoxShape.circle,
+                    ),
                   ),
-                ),
-              ),
-            ],
           ),
-        );
+          if (icon != null) const SizedBox(width: 7),
+          Expanded(
+            child: Text(
+              text,
+              style: theme.textTheme.bodySmall?.copyWith(
+                height: 1.35,
+                color: theme.colorScheme.onSurface.withValues(alpha: 0.92),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
 
     return Container(
       width: double.infinity,
@@ -358,13 +359,13 @@ class CreditsCardSkeleton extends StatelessWidget {
   Widget build(BuildContext context) {
     final base = theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.12);
     Widget block(double w, double h, {double r = 8}) => Container(
-          width: w,
-          height: h,
-          decoration: BoxDecoration(
-            color: base,
-            borderRadius: BorderRadius.circular(r),
-          ),
-        );
+      width: w,
+      height: h,
+      decoration: BoxDecoration(
+        color: base,
+        borderRadius: BorderRadius.circular(r),
+      ),
+    );
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.fromLTRB(12, 14, 12, 14),
@@ -517,9 +518,9 @@ class _NowPlayingExtrasState extends State<NowPlayingExtras> {
       if (videoId.isEmpty) return;
       if (mounted) setState(() => _artistLoading = true);
       try {
-        final owner = await context
-            .read<SearchService>()
-            .fetchTrackChannel(videoId);
+        final owner = await context.read<SearchService>().fetchTrackChannel(
+          videoId,
+        );
         if (!mounted || widget.track?.id.trim() != videoId) return;
         if (owner == null) {
           setState(() => _artistLoading = false);
@@ -574,11 +575,9 @@ class _NowPlayingExtrasState extends State<NowPlayingExtras> {
   /// primer fetch — comparte el MISMO singleton LyricsService que el view de
   /// letras, sin requests duplicados).
   Future<void> _loadLyrics(Track t) async {
-    try {
-      final lyrics = await context
-          .read<LyricsService>()
-          .fetchLyrics(t.title, t.artist);
+    void applyLyrics(SyncedLyrics? lyrics) {
       if (!mounted || widget.track?.id != t.id) return;
+      if (lyrics == null && _lyrics != null) return;
       setState(() {
         _lyrics = lyrics;
         _lyricsLoaded = true;
@@ -586,6 +585,18 @@ class _NowPlayingExtrasState extends State<NowPlayingExtras> {
           context.read<PlayerService>().positionValue,
         );
       });
+    }
+
+    try {
+      final lyrics = await context.read<LyricsService>().fetchLyrics(
+        t.title,
+        t.artist,
+        videoId: t.id,
+        duration: t.duration,
+        album: t.album,
+        onUpdate: applyLyrics,
+      );
+      applyLyrics(lyrics);
     } catch (_) {
       if (mounted && widget.track?.id == t.id) {
         setState(() {
@@ -606,9 +617,11 @@ class _NowPlayingExtrasState extends State<NowPlayingExtras> {
     if (videoId.isEmpty) return;
     if (mounted) setState(() => _creditsLoading = true);
     try {
-      final credits = await context
-          .read<SearchService>()
-          .resolveTrackCredits(videoId, t.title, t.artist);
+      final credits = await context.read<SearchService>().resolveTrackCredits(
+        videoId,
+        t.title,
+        t.artist,
+      );
       if (!mounted || widget.track?.id.trim() != videoId) return;
       setState(() {
         _credits = credits;
@@ -713,7 +726,9 @@ class ArtistInfoCard extends StatefulWidget {
   final AppLocalizations l10n;
   final VoidCallback? onOpen;
 
-  const ArtistInfoCard({super.key, required this.track,
+  const ArtistInfoCard({
+    super.key,
+    required this.track,
     required this.detail,
     this.loading = false,
     required this.theme,
@@ -749,7 +764,8 @@ class ArtistInfoCardState extends State<ArtistInfoCard> {
     final url = widget.detail?.thumbnailUrl;
     if (url == null || url.isEmpty) return null;
     final store = context.read<PaletteCacheStore>();
-    final cached = store.get(url) ??
+    final cached =
+        store.get(url) ??
         (() {
           final trio = store.getTrio(url);
           return trio == null
@@ -799,8 +815,10 @@ class ArtistInfoCardState extends State<ArtistInfoCard> {
     final accent = _resolveAccent(context);
     final bg = accent == null
         ? theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.35)
-        : Color.alphaBlend(accent.withValues(alpha: 0.16),
-            theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.35));
+        : Color.alphaBlend(
+            accent.withValues(alpha: 0.16),
+            theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.35),
+          );
     const avatarSide = 72.0;
     // Skeleton ONLY while the resolution is actively in flight: when the
     // lookup ENDED without data (offline, channel not found) the card
@@ -830,8 +848,9 @@ class ArtistInfoCardState extends State<ArtistInfoCard> {
                     width: avatarSide,
                     height: avatarSide,
                     child: ColoredBox(
-                      color: theme.colorScheme.onSurfaceVariant
-                          .withValues(alpha: 0.12),
+                      color: theme.colorScheme.onSurfaceVariant.withValues(
+                        alpha: 0.12,
+                      ),
                     ),
                   ),
                 )
@@ -848,8 +867,9 @@ class ArtistInfoCardState extends State<ArtistInfoCard> {
                   width: 120,
                   height: 12,
                   decoration: BoxDecoration(
-                    color: theme.colorScheme.onSurfaceVariant
-                        .withValues(alpha: 0.12),
+                    color: theme.colorScheme.onSurfaceVariant.withValues(
+                      alpha: 0.12,
+                    ),
                     borderRadius: BorderRadius.circular(6),
                   ),
                 )
@@ -870,8 +890,9 @@ class ArtistInfoCardState extends State<ArtistInfoCard> {
                   width: 84,
                   height: 10,
                   decoration: BoxDecoration(
-                    color: theme.colorScheme.onSurfaceVariant
-                        .withValues(alpha: 0.10),
+                    color: theme.colorScheme.onSurfaceVariant.withValues(
+                      alpha: 0.10,
+                    ),
                     borderRadius: BorderRadius.circular(5),
                   ),
                 )

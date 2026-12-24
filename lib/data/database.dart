@@ -45,6 +45,18 @@ class Playlist {
   });
 }
 
+class StoredLyricsEntry {
+  final String content;
+  final bool notFound;
+  final DateTime fetchedAt;
+
+  const StoredLyricsEntry({
+    required this.content,
+    required this.notFound,
+    required this.fetchedAt,
+  });
+}
+
 /// Recap "playlists más escuchadas": total de segundos por playlist.
 /// `playlistId` null = escuchas sin playlist; `name` vacío = playlist borrada.
 class RecapPlaylistEntry {
@@ -283,7 +295,8 @@ class AppDatabase extends _$AppDatabase {
       final playlist = session.playlistId == null
           ? null
           : playlistById[session.playlistId!];
-      final key = session.playlistKey ??
+      final key =
+          session.playlistKey ??
           (playlist == null
               ? null
               : playlistSyncKey(
@@ -292,8 +305,7 @@ class AppDatabase extends _$AppDatabase {
                 ));
       final name = session.playlistName ?? playlist?.name;
       final cover = session.playlistCoverUrl ?? playlist?.coverUrl;
-      final syncId =
-          session.syncId != null && session.syncId!.isNotEmpty
+      final syncId = session.syncId != null && session.syncId!.isNotEmpty
           ? session.syncId!
           : _newSyncId();
       if (syncId == session.syncId &&
@@ -302,15 +314,16 @@ class AppDatabase extends _$AppDatabase {
           cover == session.playlistCoverUrl) {
         continue;
       }
-      await (update(listenSessions)..where((s) => s.id.equals(session.id)))
-          .write(
-            ListenSessionsCompanion(
-              syncId: Value(syncId),
-              playlistKey: Value(key),
-              playlistName: Value(name),
-              playlistCoverUrl: Value(cover),
-            ),
-          );
+      await (update(
+        listenSessions,
+      )..where((s) => s.id.equals(session.id))).write(
+        ListenSessionsCompanion(
+          syncId: Value(syncId),
+          playlistKey: Value(key),
+          playlistName: Value(name),
+          playlistCoverUrl: Value(cover),
+        ),
+      );
     }
   }
 
@@ -373,8 +386,19 @@ class AppDatabase extends _$AppDatabase {
     String artist,
     String lrcContent, {
     required bool notFound,
+  }) {
+    return storeLyricsByKey(
+      _lyricsKey(title, artist),
+      lrcContent,
+      notFound: notFound,
+    );
+  }
+
+  Future<void> storeLyricsByKey(
+    String key,
+    String lrcContent, {
+    required bool notFound,
   }) async {
-    final key = _lyricsKey(title, artist);
     await into(lyrics).insertOnConflictUpdate(
       LyricsCompanion(
         id: Value(key),
@@ -385,34 +409,37 @@ class AppDatabase extends _$AppDatabase {
     );
   }
 
-  /// Letra persistida, o null si no existe.
-  Future<String?> getStoredLrc(String title, String artist) async {
-    final key = _lyricsKey(title, artist);
+  Future<StoredLyricsEntry?> getStoredLyricsByKey(String key) async {
     final row = await (select(
       lyrics,
     )..where((l) => l.id.equals(key))).getSingleOrNull();
     if (row == null) return null;
-    if (row.isNotFound) return null;
-    return row.lrcContent.isEmpty ? null : row.lrcContent;
-  }
-
-  /// Marca "letra no encontrada" para no repetir búsquedas.
-  Future<void> markLyricsNotFound(String title, String artist) async {
-    final key = _lyricsKey(title, artist);
-    await into(lyrics).insertOnConflictUpdate(
-      LyricsCompanion(
-        id: Value(key),
-        lrcContent: const Value(''),
-        isNotFound: const Value(true),
-        fetchedAt: Value(DateTime.now()),
-      ),
+    return StoredLyricsEntry(
+      content: row.lrcContent,
+      notFound: row.isNotFound,
+      fetchedAt: row.fetchedAt,
     );
   }
 
-  /// Elimina la letra en caché de una canción.
-  Future<void> deleteLyrics(String title, String artist) async {
-    final key = _lyricsKey(title, artist);
+  /// Letra persistida, o null si no existe.
+  Future<String?> getStoredLrc(String title, String artist) async {
+    final entry = await getStoredLyricsByKey(_lyricsKey(title, artist));
+    if (entry == null || entry.notFound) return null;
+    return entry.content.isEmpty ? null : entry.content;
+  }
+
+  /// Marca "letra no encontrada" para no repetir búsquedas.
+  Future<void> markLyricsNotFound(String title, String artist) {
+    return storeLyricsByKey(_lyricsKey(title, artist), '', notFound: true);
+  }
+
+  Future<void> deleteLyricsByKey(String key) async {
     await (delete(lyrics)..where((l) => l.id.equals(key))).go();
+  }
+
+  /// Elimina la letra en caché de una canción.
+  Future<void> deleteLyrics(String title, String artist) {
+    return deleteLyricsByKey(_lyricsKey(title, artist));
   }
 
   /// Migra letras de SharedPreferences (formato legacy) a SQLite, una sola
@@ -1414,10 +1441,8 @@ LIMIT ?
       final playlistRows = await select(playlists).get();
       final playlistByKey = {
         for (final p in playlistRows)
-          playlistSyncKey(
-            isFavorites: p.isFavorites,
-            createdAt: p.createdAt,
-          ): p,
+          playlistSyncKey(isFavorites: p.isFavorites, createdAt: p.createdAt):
+              p,
       };
       final existingRows = await select(listenSessions).get();
       final existingBySyncId = {
@@ -1436,8 +1461,7 @@ LIMIT ?
               existing.playlistId == null && matchedPlaylist != null;
           final needSnapshots =
               existing.playlistKey == null &&
-              (session.playlistKey != null ||
-                  session.playlistName != null);
+              (session.playlistKey != null || session.playlistName != null);
           if (needPlaylistId || needSnapshots) {
             await (update(
               listenSessions,
@@ -1622,7 +1646,9 @@ LIMIT ?
 final Random _syncIdRandom = Random.secure();
 
 String _newSyncId() {
-  final timestamp = DateTime.now().toUtc().microsecondsSinceEpoch.toRadixString(16);
+  final timestamp = DateTime.now().toUtc().microsecondsSinceEpoch.toRadixString(
+    16,
+  );
   final a = _syncIdRandom.nextInt(1 << 32).toRadixString(16).padLeft(8, '0');
   final b = _syncIdRandom.nextInt(1 << 32).toRadixString(16).padLeft(8, '0');
   return '$timestamp$a$b';

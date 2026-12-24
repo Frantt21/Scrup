@@ -1516,8 +1516,26 @@ abstract class AppLocalizations {
   /// No description provided for @providerAll.
   ///
   /// In es, this message translates to:
-  /// **'Todos (KPoe + LRCLIB)'**
+  /// **'Todos los proveedores'**
   String get providerAll;
+
+  /// No description provided for @providerBetterLyrics.
+  ///
+  /// In es, this message translates to:
+  /// **'Better Lyrics'**
+  String get providerBetterLyrics;
+
+  /// No description provided for @providerBiniLyrics.
+  ///
+  /// In es, this message translates to:
+  /// **'BiniLyrics'**
+  String get providerBiniLyrics;
+
+  /// No description provided for @providerQq.
+  ///
+  /// In es, this message translates to:
+  /// **'QQ Music · palabra a palabra'**
+  String get providerQq;
 
   /// No description provided for @providerKpoe.
   ///

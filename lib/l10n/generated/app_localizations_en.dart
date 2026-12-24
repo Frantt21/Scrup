@@ -774,7 +774,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get provider => 'Provider:';
 
   @override
-  String get providerAll => 'All (KPoe + LRCLIB)';
+  String get providerAll => 'All providers';
+
+  @override
+  String get providerBetterLyrics => 'Better Lyrics';
+
+  @override
+  String get providerBiniLyrics => 'BiniLyrics';
+
+  @override
+  String get providerQq => 'QQ Music · word by word';
 
   @override
   String get providerKpoe => 'KPoe · word by word';

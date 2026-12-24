@@ -25,6 +25,7 @@ import 'edit_metadata_dialog.dart';
 import 'hover_underline_text.dart';
 import 'now_playing_cards.dart';
 import 'scrup_toasts.dart';
+
 /// Altura de la TARJETA flotante del mini-player: estado intermedio entre la
 /// píldora colapsada (oculta en el nav) y el player a pantalla completa.
 const double kMiniPlayerCardHeight = 76;
@@ -190,8 +191,7 @@ class _MobilePlayerOverlayState extends State<MobilePlayerOverlay>
   Timer? _blockLoaderTimer;
 
   void _updateBlockLoader() {
-    final pending =
-        _nBuffering.value || _player.preparingTrackId.value != null;
+    final pending = _nBuffering.value || _player.preparingTrackId.value != null;
     _blockLoaderTimer?.cancel();
     if (!pending) {
       _nBlockLoader.value = false;
@@ -199,8 +199,7 @@ class _MobilePlayerOverlayState extends State<MobilePlayerOverlay>
     }
     _blockLoaderTimer = Timer(const Duration(milliseconds: 250), () {
       if (!mounted) return;
-      final still =
-          _nBuffering.value || _player.preparingTrackId.value != null;
+      final still = _nBuffering.value || _player.preparingTrackId.value != null;
       if (still) _nBlockLoader.value = true;
     });
   }
@@ -215,11 +214,11 @@ class _MobilePlayerOverlayState extends State<MobilePlayerOverlay>
   // Los controles del player son BLANCOS fijos; sobre acentos claros  // (artworks blancos/plata) pierden contraste → con acento claro, los
   // elementos estáticos pasan a NEGRO. El círculo del play invierte:
   // blanco→negro con icono claro.
-  bool get _darkContent => _theme.accentColor != null &&
+  bool get _darkContent =>
+      _theme.accentColor != null &&
       ArtworkPaletteService.prefersBlackInk(_theme.accentColor!);
 
-  Color get _staticWhite =>
-      _darkContent ? Colors.black : Colors.white;
+  Color get _staticWhite => _darkContent ? Colors.black : Colors.white;
 
   Color _staticWhiteA(double a) => _darkContent
       ? Colors.black.withValues(alpha: a)
@@ -266,7 +265,9 @@ class _MobilePlayerOverlayState extends State<MobilePlayerOverlay>
         _outgoingDir = 0;
         _outgoingT = 0;
         _nArtSlide.value = 0;
-        WidgetsBinding.instance.addPostFrameCallback((_) => _disposeSlideCtrl());
+        WidgetsBinding.instance.addPostFrameCallback(
+          (_) => _disposeSlideCtrl(),
+        );
       }
     });
     ctrl.forward();
@@ -356,10 +357,9 @@ class _MobilePlayerOverlayState extends State<MobilePlayerOverlay>
   void _onArtDragUpdate(DragUpdateDetails d) {
     final side = artSideOfContext;
     if (side <= 0) return;
-    setStateOnlyArt(() => _artDrag = (_artDrag + d.delta.dx / side).clamp(
-      -1.0,
-      1.0,
-    ));
+    setStateOnlyArt(
+      () => _artDrag = (_artDrag + d.delta.dx / side).clamp(-1.0, 1.0),
+    );
     _artDragNeighbor = _artDrag < -0.05
         ? 1
         : _artDrag > 0.05
@@ -858,8 +858,8 @@ class _MobilePlayerOverlayState extends State<MobilePlayerOverlay>
     // es transparente (la tarjeta flota sobre el contenido, sin teñirlo).
     // El fondo entra en los primeros píxeles del arrastre hacia el player
     // expandido y está completo ~96dp por encima de la tarjeta.
-    final double bgFade =
-        ((widget.height - kMiniPlayerCardHeight) / 96.0).clamp(0.0, 1.0);
+    final double bgFade = ((widget.height - kMiniPlayerCardHeight) / 96.0)
+        .clamp(0.0, 1.0);
 
     // El State del overlay SOLO se reconstruye con la geometría del morph.
     // Cada bloque del Stack se suscribe por separado a los notifiers que
@@ -883,91 +883,91 @@ class _MobilePlayerOverlayState extends State<MobilePlayerOverlay>
           child: Stack(
             fit: StackFit.expand,
             children: [
-            // ── Fondo de la TARJETA compacta (debajo del artwork) ──
-            if (compactFade > 0)
-              IgnorePointer(
-                child: Opacity(
-                  opacity: compactFade,
-                  child: Align(
-                    alignment: Alignment.topCenter,
-                    child: Container(
-                      height: kMiniPlayerCardHeight - 10,
-                      margin: const EdgeInsets.fromLTRB(12, 3, 12, 7),
-                      decoration: BoxDecoration(
-                        // Tinte del acento sobre un fondo cálido oscuro: la
-                        // tarjeta toma el color del álbum (como la referencia).
-                        // El card flotante usa el MISMO color de fondo que el
-                        // player expandido (el acento del álbum), sólido, en vez
-                        // del tinte cálido anterior.
-                        color: accent,
-                        borderRadius: BorderRadius.circular(20),
-                        // Sombra suave: la tarjeta flota sobre el contenido
-                        // (no hay banda opaca a todo el ancho).
-                        boxShadow: const [
-                          BoxShadow(
-                            color: Colors.black38,
-                            blurRadius: 16,
-                            offset: Offset(0, 4),
-                          ),
-                        ],
+              // ── Fondo de la TARJETA compacta (debajo del artwork) ──
+              if (compactFade > 0)
+                IgnorePointer(
+                  child: Opacity(
+                    opacity: compactFade,
+                    child: Align(
+                      alignment: Alignment.topCenter,
+                      child: Container(
+                        height: kMiniPlayerCardHeight - 10,
+                        margin: const EdgeInsets.fromLTRB(12, 3, 12, 7),
+                        decoration: BoxDecoration(
+                          // Tinte del acento sobre un fondo cálido oscuro: la
+                          // tarjeta toma el color del álbum (como la referencia).
+                          // El card flotante usa el MISMO color de fondo que el
+                          // player expandido (el acento del álbum), sólido, en vez
+                          // del tinte cálido anterior.
+                          color: accent,
+                          borderRadius: BorderRadius.circular(20),
+                          // Sombra suave: la tarjeta flota sobre el contenido
+                          // (no hay banda opaca a todo el ancho).
+                          boxShadow: const [
+                            BoxShadow(
+                              color: Colors.black38,
+                              blurRadius: 16,
+                              offset: Offset(0, 4),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              // ── Artwork COMPARTIDO: el mismo elemento en ambos estados ──
+              _sharedArtwork(
+                p: hp,
+                artSide: artSide,
+                artLeft: artLeft,
+                artTop: artTop,
+              ),
+
+              // ── Contenido de la TARJETA compacta ──
+              Positioned.fill(
+                child: IgnorePointer(
+                  // La tarjeta es interactiva; solo se ignora cuando ya se
+                  // desvaneció hacia el player expandido.
+                  ignoring: compactFade <= 0,
+                  child: Opacity(
+                    opacity: compactFade,
+                    child: Align(
+                      alignment: Alignment.topCenter,
+                      child: SizedBox(
+                        height: kMiniPlayerCardHeight,
+                        width: w,
+                        child: _compactPane(theme),
                       ),
                     ),
                   ),
                 ),
               ),
-            // ── Artwork COMPARTIDO: el mismo elemento en ambos estados ──
-            _sharedArtwork(
-              p: hp,
-              artSide: artSide,
-              artLeft: artLeft,
-              artTop: artTop,
-            ),
 
-            // ── Contenido de la TARJETA compacta ──
-            Positioned.fill(
-              child: IgnorePointer(
-                // La tarjeta es interactiva; solo se ignora cuando ya se
-                // desvaneció hacia el player expandido.
-                ignoring: compactFade <= 0,
-                child: Opacity(
-                  opacity: compactFade,
-                  child: Align(
-                    alignment: Alignment.topCenter,
-                    child: SizedBox(
-                      height: kMiniPlayerCardHeight,
-                      width: w,
-                      child: _compactPane(theme),
+              // ── Contenido EXPANDIDO (aparece al expandir) ─────────────
+              // Solo se MONTA cuando el panel ha crecido por encima de la
+              // tarjeta: con la tarjeta de 76dp su Column no cabe y Flutter
+              // pintaba el aviso de overflow ("BOTTOM OVERFLOWED") sobre ella.
+              if (widget.height > kMiniPlayerCardHeight + 24)
+                Positioned.fill(
+                  child: IgnorePointer(
+                    ignoring: p < 0.98,
+                    child: Opacity(
+                      opacity: p,
+                      child: _buildExpanded(
+                        context,
+                        theme: theme,
+                        hp: hp,
+                        artSide: artSide,
+                        artTop: artTop,
+                        // Las letras (LyricsView embebido) solo se MONTAN cuando el
+                        // player está expandido: colapsado, su fetch/parse/karaoke
+                        // corrían ocultos bajo opacidad 0 en cada cambio de pista
+                        // (pico de build ~+400ms tras playAt, ver SCPR[JANK]).
+                        lyricsActive: hp >= 0.5,
+                      ),
                     ),
                   ),
                 ),
-              ),
-            ),
-
-            // ── Contenido EXPANDIDO (aparece al expandir) ─────────────
-            // Solo se MONTA cuando el panel ha crecido por encima de la
-            // tarjeta: con la tarjeta de 76dp su Column no cabe y Flutter
-            // pintaba el aviso de overflow ("BOTTOM OVERFLOWED") sobre ella.
-            if (widget.height > kMiniPlayerCardHeight + 24)
-            Positioned.fill(
-              child: IgnorePointer(
-                ignoring: p < 0.98,
-                child: Opacity(
-                  opacity: p,
-                  child: _buildExpanded(
-                    context,
-                    theme: theme,
-                    hp: hp,
-                    artSide: artSide,
-                    artTop: artTop,
-                    // Las letras (LyricsView embebido) solo se MONTAN cuando el
-                    // player está expandido: colapsado, su fetch/parse/karaoke
-                    // corrían ocultos bajo opacidad 0 en cada cambio de pista
-                    // (pico de build ~+400ms tras playAt, ver SCPR[JANK]).
-                    lyricsActive: hp >= 0.5,
-                  ),
-                ),
-              ),
-            ),
             ],
           ),
         ),
@@ -1042,7 +1042,8 @@ class _MobilePlayerOverlayState extends State<MobilePlayerOverlay>
               // Long-press: context menu (editar metadatos, añadir a
               // playlist, recalcular color) — igual que el clic derecho en
               // desktop. La posición del menú sale del punto del long-press.
-              onLongPressStart: (d) => _showArtworkContextMenu(d.globalPosition),
+              onLongPressStart: (d) =>
+                  _showArtworkContextMenu(d.globalPosition),
               // Artwork ARRASTRABLE: carrusel 1:1 que previsualiza el arte
               // de la pista siguiente/anterior y cambia al soltar (ver
               // [_onArtDragStart/Update/End]).
@@ -1080,58 +1081,62 @@ class _MobilePlayerOverlayState extends State<MobilePlayerOverlay>
                           (_artDrag.abs() +
                                   (_outgoingT > 0 ? (1 - _outgoingT) : 0)) *
                               0.18,
-                      child:                  AnimatedSwitcher(
-                    // Commit desde el carrusel O slide dirigido en curso O
-                    // preparación de pista (el arte ya cambió al entrar a
-                    // preparar): SIN animación (la transición la hace el
-                    // carrusel; animar encima se sobreponía).
-                    duration: _artDragCommit ||
-                            _nArtSlide.value > 0 ||
-                            _nPreparingActive.value
-                        ? Duration.zero
-                        : const Duration(milliseconds: 280),
-                    switchInCurve: Curves.easeOutCubic,
-                    switchOutCurve: Curves.easeInCubic,
-                    transitionBuilder: (child, animation) {
-                      // El arte que ENTRA viene del lado de _nSlideDir (+1 =
-                      // derecha, -1 = izquierda); el que SALE se va por el
-                      // lado contrario (su animación va en reverse). Con
-                      // dirección 0 no hay desplazamiento: solo fundido.
-                      final bool leaving =
-                          animation.status == AnimationStatus.reverse;
-                      final double dir = leaving
-                          ? -_nSlideDir.value
-                          : _nSlideDir.value;
-                      return SlideTransition(
-                        position: Tween<Offset>(
-                          begin: Offset(dir, 0),
-                          end: Offset.zero,
-                        ).animate(animation),
-                        child: FadeTransition(opacity: animation, child: child),
-                      );
-                    },
-                    child: ClipRRect(
-                      key: ValueKey(showing?.id ?? 'placeholder'),
-                      borderRadius: BorderRadius.circular(radius),
-                      child: showing == null
-                          ? _artPlaceholder(p)
-                          : CoverImage(
-                              source: showing.thumbnailUrl != null
-                                  ? (Track.hiResThumbnail(
-                                          showing.thumbnailUrl,
-                                        ) ??
-                                        showing.thumbnailUrl)
-                                  : null,
-                              fit: BoxFit.cover,
-                              // Arte compartido mini (46dp) ↔ expandido
-                              // (~0.88× ancho): 900px crudos bastan y evita
-                              // decodificar y subir a GPU la imagen full-res
-                              // en cada cambio.
-                              cacheWidth: 900,
-                              fallback: _artPlaceholder(p),
+                      child: AnimatedSwitcher(
+                        // Commit desde el carrusel O slide dirigido en curso O
+                        // preparación de pista (el arte ya cambió al entrar a
+                        // preparar): SIN animación (la transición la hace el
+                        // carrusel; animar encima se sobreponía).
+                        duration:
+                            _artDragCommit ||
+                                _nArtSlide.value > 0 ||
+                                _nPreparingActive.value
+                            ? Duration.zero
+                            : const Duration(milliseconds: 280),
+                        switchInCurve: Curves.easeOutCubic,
+                        switchOutCurve: Curves.easeInCubic,
+                        transitionBuilder: (child, animation) {
+                          // El arte que ENTRA viene del lado de _nSlideDir (+1 =
+                          // derecha, -1 = izquierda); el que SALE se va por el
+                          // lado contrario (su animación va en reverse). Con
+                          // dirección 0 no hay desplazamiento: solo fundido.
+                          final bool leaving =
+                              animation.status == AnimationStatus.reverse;
+                          final double dir = leaving
+                              ? -_nSlideDir.value
+                              : _nSlideDir.value;
+                          return SlideTransition(
+                            position: Tween<Offset>(
+                              begin: Offset(dir, 0),
+                              end: Offset.zero,
+                            ).animate(animation),
+                            child: FadeTransition(
+                              opacity: animation,
+                              child: child,
                             ),
-                    ),
-                  ),
+                          );
+                        },
+                        child: ClipRRect(
+                          key: ValueKey(showing?.id ?? 'placeholder'),
+                          borderRadius: BorderRadius.circular(radius),
+                          child: showing == null
+                              ? _artPlaceholder(p)
+                              : CoverImage(
+                                  source: showing.thumbnailUrl != null
+                                      ? (Track.hiResThumbnail(
+                                              showing.thumbnailUrl,
+                                            ) ??
+                                            showing.thumbnailUrl)
+                                      : null,
+                                  fit: BoxFit.cover,
+                                  // Arte compartido mini (46dp) ↔ expandido
+                                  // (~0.88× ancho): 900px crudos bastan y evita
+                                  // decodificar y subir a GPU la imagen full-res
+                                  // en cada cambio.
+                                  cacheWidth: 900,
+                                  fallback: _artPlaceholder(p),
+                                ),
+                        ),
+                      ),
                     ),
                   ),
                   // Arte SALIENTE del slide dirigido (botones/teclas/OS):
@@ -1150,11 +1155,13 @@ class _MobilePlayerOverlayState extends State<MobilePlayerOverlay>
                               scale: 1 - _outgoingT * 0.18,
                               child: ClipRRect(
                                 borderRadius: BorderRadius.circular(radius),
-                                child: (_outgoingUrl == null ||
+                                child:
+                                    (_outgoingUrl == null ||
                                         _outgoingUrl!.isEmpty)
                                     ? _artPlaceholder(p)
                                     : CoverImage(
-                                        source: Track.hiResThumbnail(
+                                        source:
+                                            Track.hiResThumbnail(
                                               _outgoingUrl!,
                                             ) ??
                                             _outgoingUrl,
@@ -1268,9 +1275,9 @@ class _MobilePlayerOverlayState extends State<MobilePlayerOverlay>
     var name = track.artist;
     if (channelId == null || channelId.isEmpty) {
       try {
-        final owner = await context
-            .read<SearchService>()
-            .fetchTrackChannel(track.id.trim());
+        final owner = await context.read<SearchService>().fetchTrackChannel(
+          track.id.trim(),
+        );
         if (!mounted) return;
         channelId = owner?.$1;
         final resolvedName = owner?.$2;
@@ -1874,8 +1881,6 @@ class _PlayPauseButton extends StatelessWidget {
   }
 }
 
-
-
 /// Barra de progreso del player expandido (slider + tiempos), hoja reactiva
 /// aislada: escucha SOLO posición/duración y gestiona su propio estado de
 /// arrastre. Un tick de 1Hz o un scrub reconstruye únicamente esta barra.
@@ -1896,9 +1901,12 @@ class _SeekBar extends StatefulWidget {
 
 class _SeekBarState extends State<_SeekBar> {
   bool _dragging = false;
-  double _dragValue = 0;  /// Color de la barra/tiempos: blanco estándar, NEGRO sobre acentos
+  double _dragValue = 0;
+
+  /// Color de la barra/tiempos: blanco estándar, NEGRO sobre acentos
   /// claros (el player entero cambia de polaridad juntos).
-  bool get _dark => context.read<ThemeController>().accentColor != null &&
+  bool get _dark =>
+      context.read<ThemeController>().accentColor != null &&
       ArtworkPaletteService.prefersBlackInk(
         context.read<ThemeController>().accentColor!,
       );
@@ -2088,7 +2096,7 @@ class _LyricsPeek extends StatefulWidget {
   /// Notifica a la app cuando se abre/cierra (para bloquear el panel).
   final ValueChanged<bool>? onChanged;
 
-/// Pista actual (para el modo compartir: título/artista/artwork).
+  /// Pista actual (para el modo compartir: título/artista/artwork).
   final Track? track;
 
   /// Posición de reproducción (línea inicial de la selección de share).
@@ -2126,11 +2134,11 @@ class _LyricsPeekState extends State<_LyricsPeek> {
   Color _accent = _kIdleSurface;
 
   // Mismo esquema que los botones del player: blanco estático (o negro con  // acento claro) — así el sheet comparte el fondo de los controles.
-  bool get _darkContent => _theme.accentColor != null &&
+  bool get _darkContent =>
+      _theme.accentColor != null &&
       ArtworkPaletteService.prefersBlackInk(_theme.accentColor!);
 
   Color get _staticWhite => _darkContent ? Colors.black : Colors.white;
-
 
   Color _staticWhiteA(double a) => _darkContent
       ? Colors.black.withValues(alpha: a)
@@ -2264,19 +2272,32 @@ class _LyricsPeekState extends State<_LyricsPeek> {
       if (track != null) {
         final title = track.title;
         final artist = track.artist;
-        final db = context.read<AppDatabase>();
-        final svc = LyricsService(db);
+        final svc = context.read<LyricsService>();
+        final trackId = track.id;
+        void applyLyrics(SyncedLyrics? l) {
+          if (!mounted || _shareTrack?.id != trackId) return;
+          if (l == null && _shareLyrics != null) return;
+          setState(() {
+            _shareLyrics = l;
+            _shareLoading = false;
+          });
+        }
+
         unawaited(
-          svc.fetchLyrics(title, artist).then((l) {
-            if (!mounted) return;
-            setState(() {
-              _shareLyrics = l;
-              _shareLoading = false;
-            });
-          }).catchError((_) {
-            if (!mounted) return;
-            setState(() => _shareLoading = false);
-          }),
+          svc
+              .fetchLyrics(
+                title,
+                artist,
+                videoId: track.id,
+                duration: track.duration,
+                album: track.album,
+                onUpdate: applyLyrics,
+              )
+              .then(applyLyrics)
+              .catchError((_) {
+                if (!mounted || _shareTrack?.id != trackId) return;
+                setState(() => _shareLoading = false);
+              }),
         );
       } else {
         _shareLoading = false;
@@ -2414,228 +2435,224 @@ class _LyricsPeekState extends State<_LyricsPeek> {
         final double maxH = c.maxHeight.isFinite
             ? c.maxHeight
             : MediaQuery.sizeOf(context).height;
-          // Inset inferior del sistema (gestos ~24dp, 3 botones ~48-60dp): el
-          // sheet se apoya en el borde real de la pantalla (su fondo llega
-          // abajo del todo), pero su CONTENIDO (handle + letras) respeta el
-          // inset y nunca queda bajo los botones de navegación. Por eso el
-          // alto colapsado incluye el inset: handle de 48dp arriba + banda de
-          // fondo del sheet por debajo hasta el borde.
-          final double bottomInset = MediaQuery.paddingOf(context).bottom;
-          // Sin franja permanente: el sheet parte de altura 0 (invisible) y se
-          // despliega completo desde la card. El inset inferior solo aplica
-          // mientras está abierto (su fondo sigue llegando al borde real).
-          final collapsed = 0.0;
-          // Abierto: 90% de la pantalla (antes 80%): el karaoke gana espacio
-          // vertical; queda una franja del player arriba (header cerrar/cola).
-          final openH = maxH * 0.90;
-          // Recorrido total del sheet (recogido → abierto): se usa para que
-          // el sheet siga al dedo 1:1 durante el arrastre.
-          final double travel = openH - collapsed;
-          final sheetH = collapsed + (_open * travel);
+        // Inset inferior del sistema (gestos ~24dp, 3 botones ~48-60dp): el
+        // sheet se apoya en el borde real de la pantalla (su fondo llega
+        // abajo del todo), pero su CONTENIDO (handle + letras) respeta el
+        // inset y nunca queda bajo los botones de navegación. Por eso el
+        // alto colapsado incluye el inset: handle de 48dp arriba + banda de
+        // fondo del sheet por debajo hasta el borde.
+        final double bottomInset = MediaQuery.paddingOf(context).bottom;
+        // Sin franja permanente: el sheet parte de altura 0 (invisible) y se
+        // despliega completo desde la card. El inset inferior solo aplica
+        // mientras está abierto (su fondo sigue llegando al borde real).
+        final collapsed = 0.0;
+        // Abierto: 90% de la pantalla (antes 80%): el karaoke gana espacio
+        // vertical; queda una franja del player arriba (header cerrar/cola).
+        final openH = maxH * 0.90;
+        // Recorrido total del sheet (recogido → abierto): se usa para que
+        // el sheet siga al dedo 1:1 durante el arrastre.
+        final double travel = openH - collapsed;
+        final sheetH = collapsed + (_open * travel);
 
-          // El COLOR del sheet se anima con el mismo tween que el fondo del
-          // player (350ms, easeOutCubic): antes cambiaba al instante y se
-          // adelantaba al fondo. El AnimatedContainer interior conserva SOLO
-          // la animación de altura; el color lo pinta el tween exterior para
-          // no encadenar dos animaciones implícitas.
-          // SÓLIDO (no translúcido): mismo tono que los botones (overlay
-          // 10% blanco/negro) compuesto sobre el fondo real del player
-          // (acento, o surfaceContainerHigh en idle).
-          final Color target = _sheetSolidColor(Theme.of(context));
-          final Color begin = _sheetPrev ?? target;
-          if (_sheetPrev != target) {
-            appLog('UI', 'sheet ${colorHex(_sheetPrev)} → ${colorHex(target)}');
-            _sheetPrev = target;
-          }
-          return TweenAnimationBuilder<Color?>(
-            key: ValueKey(target),
-            tween: ColorTween(begin: begin, end: target),
-            duration: const Duration(milliseconds: 350),
+        // El COLOR del sheet se anima con el mismo tween que el fondo del
+        // player (350ms, easeOutCubic): antes cambiaba al instante y se
+        // adelantaba al fondo. El AnimatedContainer interior conserva SOLO
+        // la animación de altura; el color lo pinta el tween exterior para
+        // no encadenar dos animaciones implícitas.
+        // SÓLIDO (no translúcido): mismo tono que los botones (overlay
+        // 10% blanco/negro) compuesto sobre el fondo real del player
+        // (acento, o surfaceContainerHigh en idle).
+        final Color target = _sheetSolidColor(Theme.of(context));
+        final Color begin = _sheetPrev ?? target;
+        if (_sheetPrev != target) {
+          appLog('UI', 'sheet ${colorHex(_sheetPrev)} → ${colorHex(target)}');
+          _sheetPrev = target;
+        }
+        return TweenAnimationBuilder<Color?>(
+          key: ValueKey(target),
+          tween: ColorTween(begin: begin, end: target),
+          duration: const Duration(milliseconds: 350),
+          curve: Curves.easeOutCubic,
+          // El subárbol estático va en `child` (se construye UNA vez): por
+          // frame del fundido solo se reconstruye el DecoratedBox del
+          // color. Antes el builder reconstruía handle + letras en cada
+          // frame (tween a 90Hz = caída de fps en el cambio).
+          builder: (context, color, child) {
+            return DecoratedBox(
+              decoration: BoxDecoration(
+                color: color,
+                borderRadius: const BorderRadius.vertical(
+                  top: Radius.circular(20),
+                ),
+              ),
+              child: child,
+            );
+          },
+          child: AnimatedContainer(
+            duration: _dragging
+                ? Duration.zero
+                : const Duration(milliseconds: 220),
             curve: Curves.easeOutCubic,
-            // El subárbol estático va en `child` (se construye UNA vez): por
-            // frame del fundido solo se reconstruye el DecoratedBox del
-            // color. Antes el builder reconstruía handle + letras en cada
-            // frame (tween a 90Hz = caída de fps en el cambio).
-            builder: (context, color, child) {
-              return DecoratedBox(
-                decoration: BoxDecoration(
-                  color: color,
-                  borderRadius: const BorderRadius.vertical(
-                    top: Radius.circular(20),
+            onEnd: () {
+              // Cierre terminado: desmonta el sheet (queda oculto).
+              if (_open == 0 && !_dragging && mounted) {
+                setState(() => _shown = false);
+              }
+            },
+            height: sheetH,
+            width: double.infinity,
+            // El padding del inset va AQUÍ (dentro de la caja con color de
+            // arriba) para que el fondo llegue al borde real de la pantalla
+            // (edge-to-edge, bajo la barra de navegación) y solo el
+            // contenido (handle + letras) respete el inset.
+            padding: EdgeInsets.only(bottom: bottomInset),
+            decoration: const BoxDecoration(color: Colors.transparent),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                // Handle (siempre visible, ~48px). El arrastre está acotado
+                // al handle para no chocar con el scroll de las letras.
+                GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onVerticalDragStart: _onDragStart,
+                  onVerticalDragUpdate: (d) => _onDragUpdate(d, maxH, travel),
+                  onVerticalDragEnd: _onDragEnd,
+                  onTap: _toggle,
+                  child: SizedBox(
+                    height: 48,
+                    child: Row(
+                      children: [
+                        const SizedBox(width: 14),
+                        Container(
+                          width: 36,
+                          height: 4,
+                          decoration: BoxDecoration(
+                            color: _staticWhiteA(0.6),
+                            borderRadius: BorderRadius.circular(2),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Text(
+                            'Letras',
+                            style: theme.textTheme.titleSmall?.copyWith(
+                              color: _staticWhite,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                        // Acciones de letras (karaoke/offset/buscar/
+                        // compartir): SOLO con el sheet abierto, con
+                        // transición suave (fade+slide). Viven en ESTE
+                        // header (siempre visibles en Android, sin hover,
+                        // que no existe en táctil) y apuntan a las claves
+                        // internas de LyricsView, igual que los botones
+                        // flotantes de desktop.
+                        AnimatedSwitcher(
+                          duration: const Duration(milliseconds: 220),
+                          switchInCurve: Curves.easeOutCubic,
+                          switchOutCurve: Curves.easeInCubic,
+                          transitionBuilder: (child, anim) {
+                            final inMeta =
+                                child.key == const ValueKey('lyr-actions');
+                            final slide = Tween<Offset>(
+                              begin: Offset(inMeta ? 0.4 : -0.4, 0),
+                              end: Offset.zero,
+                            ).animate(anim);
+                            return ClipRect(
+                              child: SlideTransition(
+                                position: slide,
+                                child: FadeTransition(
+                                  opacity: anim,
+                                  child: child,
+                                ),
+                              ),
+                            );
+                          },
+                          child: ValueListenableBuilder<Set<String>>(
+                            valueListenable: _actionsNotifier,
+                            builder: (context, available, _) => _open >= 0.5
+                                ? Row(
+                                    key: const ValueKey('lyr-actions'),
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      for (final action in _lyricsActions)
+                                        IconButton(
+                                          visualDensity: VisualDensity.compact,
+                                          icon: Icon(
+                                            _lyricsActionIcon(action),
+                                            size: 20,
+                                          ),
+                                          color: _staticWhiteA(0.9),
+                                          tooltip: _lyricsActionTooltip(action),
+                                          onPressed: !available.contains(action)
+                                              ? null
+                                              : () => _runLyricsAction(action),
+                                        ),
+                                    ],
+                                  )
+                                : const SizedBox(width: 0, height: 0),
+                          ),
+                        ),
+                        IconButton(
+                          icon: Icon(
+                            _open >= 0.5
+                                ? Icons.keyboard_arrow_down_rounded
+                                : Icons.keyboard_arrow_up_rounded,
+                          ),
+                          color: _staticWhiteA(0.9),
+                          onPressed: _toggle,
+                        ),
+                        const SizedBox(width: 4),
+                      ],
+                    ),
                   ),
                 ),
-                child: child,
-              );
-            },
-            child: AnimatedContainer(
-              duration: _dragging
-                  ? Duration.zero
-                  : const Duration(milliseconds: 220),
-              curve: Curves.easeOutCubic,
-              onEnd: () {
-                // Cierre terminado: desmonta el sheet (queda oculto).
-                if (_open == 0 && !_dragging && mounted) {
-                  setState(() => _shown = false);
-                }
-              },
-              height: sheetH,
-              width: double.infinity,
-              // El padding del inset va AQUÍ (dentro de la caja con color de
-              // arriba) para que el fondo llegue al borde real de la pantalla
-              // (edge-to-edge, bajo la barra de navegación) y solo el
-              // contenido (handle + letras) respete el inset.
-              padding: EdgeInsets.only(bottom: bottomInset),
-              decoration: const BoxDecoration(color: Colors.transparent),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  // Handle (siempre visible, ~48px). El arrastre está acotado
-                  // al handle para no chocar con el scroll de las letras.
-                  GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onVerticalDragStart: _onDragStart,
-                    onVerticalDragUpdate: (d) => _onDragUpdate(d, maxH, travel),
-                    onVerticalDragEnd: _onDragEnd,
-                    onTap: _toggle,
-                    child: SizedBox(
-                      height: 48,
-                      child: Row(
-                        children: [
-                          const SizedBox(width: 14),
-                          Container(
-                            width: 36,
-                            height: 4,
-                            decoration: BoxDecoration(
-                              color: _staticWhiteA(0.6),
-                              borderRadius: BorderRadius.circular(2),
-                            ),
+                // Letras montadas SOLO con el player expandido (ver
+                // [enabled]): colapsado no hacen fetch/parse/karaoke ocultos
+                // por cambio de pista. Con el sheet cerrado (solo el handle)
+                // sus tickers (suavizado/karaoke) quedan MUTEADOS con
+                // [TickerMode] — se reanudan al abrir el sheet.
+                // MODO COMPARTIR (_shareMode): en lugar de las letras, el
+                // mismo contenedor muestra el flujo de 2 pasos (selección
+                // de líneas → preview + controles) del dialog inline.
+                if (widget.enabled)
+                  TickerMode(
+                    enabled: _open >= 0.35,
+                    child: Expanded(
+                      // Misma validación blanco/negro que los botones del
+                      // sheet: con acento claro el contenido interno pasa a
+                      // negro (y viceversa) para no perder contraste.
+                      child: Theme(
+                        data: theme.copyWith(
+                          colorScheme: theme.colorScheme.copyWith(
+                            primary: _staticWhite,
+                            onPrimary: _darkContent
+                                ? Colors.white
+                                : Colors.black,
+                            onSurface: _staticWhite,
+                            onSurfaceVariant: _staticWhiteA(0.7),
+                            secondaryContainer: _staticWhiteA(0.12),
+                            onSecondaryContainer: _staticWhite,
                           ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Text(
-                              'Letras',
-                              style: theme.textTheme.titleSmall?.copyWith(
-                                color: _staticWhite,
-                                fontWeight: FontWeight.w700,
+                          iconTheme: theme.iconTheme.copyWith(
+                            color: _staticWhite,
+                          ),
+                        ),
+                        child: _shareMode
+                            ? _buildInlineShare(theme)
+                            : LyricsView(
+                                embedded: true,
+                                actionsNotifier: _actionsNotifier,
                               ),
-                            ),
-                          ),
-                          // Acciones de letras (karaoke/offset/buscar/
-                          // compartir): SOLO con el sheet abierto, con
-                          // transición suave (fade+slide). Viven en ESTE
-                          // header (siempre visibles en Android, sin hover,
-                          // que no existe en táctil) y apuntan a las claves
-                          // internas de LyricsView, igual que los botones
-                          // flotantes de desktop.
-                          AnimatedSwitcher(
-                            duration: const Duration(milliseconds: 220),
-                            switchInCurve: Curves.easeOutCubic,
-                            switchOutCurve: Curves.easeInCubic,
-                            transitionBuilder: (child, anim) {
-                              final inMeta =
-                                  child.key == const ValueKey('lyr-actions');
-                              final slide = Tween<Offset>(
-                                begin: Offset(inMeta ? 0.4 : -0.4, 0),
-                                end: Offset.zero,
-                              ).animate(anim);
-                              return ClipRect(
-                                child: SlideTransition(
-                                  position: slide,
-                                  child: FadeTransition(
-                                    opacity: anim,
-                                    child: child,
-                                  ),
-                                ),
-                              );
-                            },
-                            child: ValueListenableBuilder<Set<String>>(
-                              valueListenable: _actionsNotifier,
-                              builder: (context, available, _) => _open >= 0.5
-                                  ? Row(
-                                      key: const ValueKey('lyr-actions'),
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        for (final action in _lyricsActions)
-                                          IconButton(
-                                            visualDensity:
-                                                VisualDensity.compact,
-                                            icon: Icon(
-                                              _lyricsActionIcon(action),
-                                              size: 20,
-                                            ),
-                                            color: _staticWhiteA(0.9),
-                                            tooltip: _lyricsActionTooltip(
-                                              action,
-                                            ),
-                                            onPressed: !available.contains(action)
-                                                ? null
-                                                : () =>
-                                                      _runLyricsAction(action),
-                                          ),
-                                      ],
-                                    )
-                                  : const SizedBox(width: 0, height: 0),
-                            ),
-                          ),
-                          IconButton(
-                            icon: Icon(
-                              _open >= 0.5
-                                  ? Icons.keyboard_arrow_down_rounded
-                                  : Icons.keyboard_arrow_up_rounded,
-                            ),
-                            color: _staticWhiteA(0.9),
-                            onPressed: _toggle,
-                          ),
-                          const SizedBox(width: 4),
-                        ],
                       ),
                     ),
                   ),
-                  // Letras montadas SOLO con el player expandido (ver
-                  // [enabled]): colapsado no hacen fetch/parse/karaoke ocultos
-                  // por cambio de pista. Con el sheet cerrado (solo el handle)
-                  // sus tickers (suavizado/karaoke) quedan MUTEADOS con
-                  // [TickerMode] — se reanudan al abrir el sheet.
-                  // MODO COMPARTIR (_shareMode): en lugar de las letras, el
-                  // mismo contenedor muestra el flujo de 2 pasos (selección
-                  // de líneas → preview + controles) del dialog inline.
-                  if (widget.enabled)
-                    TickerMode(
-                      enabled: _open >= 0.35,
-                      child: Expanded(
-                        // Misma validación blanco/negro que los botones del
-                        // sheet: con acento claro el contenido interno pasa a
-                        // negro (y viceversa) para no perder contraste.
-                        child: Theme(
-                          data: theme.copyWith(
-                            colorScheme: theme.colorScheme.copyWith(
-                              primary: _staticWhite,
-                              onPrimary: _darkContent
-                                  ? Colors.white
-                                  : Colors.black,
-                              onSurface: _staticWhite,
-                              onSurfaceVariant: _staticWhiteA(0.7),
-                              secondaryContainer: _staticWhiteA(0.12),
-                              onSecondaryContainer: _staticWhite,
-                            ),
-                            iconTheme: theme.iconTheme.copyWith(
-                              color: _staticWhite,
-                            ),
-                          ),
-                          child: _shareMode
-                              ? _buildInlineShare(theme)
-                              : LyricsView(
-                                  embedded: true,
-                                  actionsNotifier: _actionsNotifier,
-                                ),
-                        ),
-                      ),
-                    ),
-                ],
-              ),
+              ],
             ),
-          );
-        },
+          ),
+        );
+      },
     );
   }
 }

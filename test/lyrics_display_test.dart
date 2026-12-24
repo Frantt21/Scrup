@@ -195,6 +195,97 @@ void main() {
   });
 
   group('scroll', () {
+    testWidgets('a mitad de canción la línea activa queda centrada al abrir', (
+      tester,
+    ) async {
+      final sy = SyncedLyrics(
+        songTitle: 'Tema',
+        artist: 'Artista',
+        lines: [
+          for (var i = 0; i < 60; i++)
+            LyricLine(
+              timestamp: Duration(seconds: i * 2),
+              text: 'Línea $i',
+            ),
+        ],
+      );
+      final position = ValueNotifier<Duration>(const Duration(seconds: 60));
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: SizedBox(
+              width: 360,
+              height: 500,
+              child: LyricsDisplay(
+                lyrics: sy,
+                positionNotifier: position,
+                embedded: true,
+                sweepEnabled: false,
+                showSyncButton: false,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final active = tester
+          .widgetList<AnimatedScale>(find.byType(AnimatedScale))
+          .where((w) => w.scale > 1.01)
+          .toList();
+      expect(active, hasLength(1));
+      final rect = tester.getRect(find.byWidget(active.first));
+      final viewport = tester.getRect(find.byType(ListView));
+      expect((rect.center.dy - viewport.center.dy).abs(), lessThan(2.0));
+    });
+
+    testWidgets('actualizar letras no tira el scroll manual del usuario', (
+      tester,
+    ) async {
+      SyncedLyrics make() => SyncedLyrics(
+        songTitle: 'Tema',
+        artist: 'Artista',
+        lines: [
+          for (var i = 0; i < 60; i++)
+            LyricLine(
+              timestamp: Duration(seconds: i * 2),
+              text: 'Línea $i',
+            ),
+        ],
+      );
+      final position = ValueNotifier<Duration>(const Duration(seconds: 60));
+      Widget build(SyncedLyrics sy) => MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(
+          body: SizedBox(
+            width: 360,
+            height: 500,
+            child: LyricsDisplay(
+              lyrics: sy,
+              positionNotifier: position,
+              embedded: true,
+              sweepEnabled: false,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpWidget(build(make()));
+      await tester.pumpAndSettle();
+      final scrollable = tester.state<ScrollableState>(
+        find.byType(Scrollable).first,
+      );
+      await tester.drag(find.byType(ListView), const Offset(0, 180));
+      await tester.pumpAndSettle();
+      final manualOffset = scrollable.position.pixels;
+
+      await tester.pumpWidget(build(make()));
+      await tester.pumpAndSettle();
+      expect(scrollable.position.pixels, closeTo(manualOffset, 0.5));
+    });
+
     final manyLines = SyncedLyrics(
       songTitle: 'Tema',
       artist: 'Artista',
@@ -304,7 +395,12 @@ void main() {
               children: [
                 ShaderMask(
                   shaderCallback: (rect) => const LinearGradient(
-                    colors: [Colors.transparent, Colors.black, Colors.black, Colors.transparent],
+                    colors: [
+                      Colors.transparent,
+                      Colors.black,
+                      Colors.black,
+                      Colors.transparent,
+                    ],
                     stops: [0.0, 0.1, 0.9, 1.0],
                   ).createShader(rect),
                   blendMode: BlendMode.dstIn,

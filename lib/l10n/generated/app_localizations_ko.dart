@@ -761,7 +761,16 @@ class AppLocalizationsKo extends AppLocalizations {
   String get provider => 'Proveedor:';
 
   @override
-  String get providerAll => 'Todos (KPoe + LRCLIB)';
+  String get providerAll => 'Todos los proveedores';
+
+  @override
+  String get providerBetterLyrics => 'Better Lyrics';
+
+  @override
+  String get providerBiniLyrics => 'BiniLyrics';
+
+  @override
+  String get providerQq => 'QQ Music · palabra a palabra';
 
   @override
   String get providerKpoe => 'KPoe · palabra a palabra';

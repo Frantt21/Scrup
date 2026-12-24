@@ -302,13 +302,28 @@ class _LyricsViewState extends State<LyricsView>
     _position.dispose();
     _duration.dispose();
     super.dispose();
-  }  Future<void> _fetchLyrics(Track? track) async {
+  }
+
+  Future<void> _fetchLyrics(Track? track) async {
     if (track == null) return;
     final token = ++_fetchToken;
     // El spinner solo si tarda: en hits de caché (ms) evita dos rebuilds
     // inútiles por transición (loading + ready).
     Timer? loadingTimer;
     var loadingShown = false;
+    void applyLyrics(SyncedLyrics? lyrics) {
+      if (!mounted || token != _fetchToken) return;
+      loadingTimer?.cancel();
+      if (lyrics == null && _lyrics != null) {
+        setState(() => _loading = false);
+        return;
+      }
+      setState(() {
+        _lyrics = lyrics;
+        _loading = false;
+      });
+    }
+
     loadingTimer = Timer(const Duration(milliseconds: 150), () {
       if (!mounted || token != _fetchToken) return;
       loadingShown = true;
@@ -318,13 +333,12 @@ class _LyricsViewState extends State<LyricsView>
       final lyrics = await context.read<LyricsService>().fetchLyrics(
         track.title,
         track.artist,
+        videoId: track.id,
+        duration: track.duration,
+        album: track.album,
+        onUpdate: applyLyrics,
       );
-      if (!mounted || token != _fetchToken) return;
-      loadingTimer.cancel();
-      setState(() {
-        _lyrics = lyrics;
-        _loading = false;
-      });
+      applyLyrics(lyrics);
     } catch (_) {
       if (!mounted || token != _fetchToken) return;
       loadingTimer.cancel();
@@ -339,6 +353,7 @@ class _LyricsViewState extends State<LyricsView>
       track.title,
       track.artist,
       sourceLrc ?? lyrics.toLRC(),
+      videoId: track.id,
     );
     if (!mounted) return;
     setState(() {
@@ -386,38 +401,41 @@ class _LyricsViewState extends State<LyricsView>
     if (track == null) return;
     setState(() => _openDialogs++);
     try {
-    final result = await showDialog<LyricsSearchResult>(
-      context: _dialogContext(),
-      builder: (ctx) => _LyricsSearchDialog(
-        initialQuery: '${track.title} ${track.artist}',
-        titleHint: track.title,
-        artistHint: track.artist,
-        accentColor: context.read<ThemeController>().accentColor,
-      ),
-    );
-    if (result == null || !mounted) return;
-    if (result.syncedLyrics.trim().isNotEmpty) {
-      await _applyLyrics(
-        SyncedLyrics.fromLRC(
-          songTitle: track.title,
-          artist: track.artist,
-          lrcContent: result.syncedLyrics,
-        ),
-        sourceLrc: result.syncedLyrics,
-      );
-    } else if (result.plainLyrics.trim().isNotEmpty) {
-      await _applyLyrics(
-        SyncedLyrics(
-          songTitle: track.title,
-          artist: track.artist,
-          lines: [
-            for (final l in result.plainLyrics.split('\n'))
-              if (l.trim().isNotEmpty)
-                LyricLine(timestamp: Duration.zero, text: l.trim()),
-          ],
+      final result = await showDialog<LyricsSearchResult>(
+        context: _dialogContext(),
+        builder: (ctx) => _LyricsSearchDialog(
+          initialQuery: '${track.title} ${track.artist}',
+          titleHint: track.title,
+          artistHint: track.artist,
+          videoId: track.id,
+          duration: track.duration,
+          album: track.album,
+          accentColor: context.read<ThemeController>().accentColor,
         ),
       );
-    }
+      if (result == null || !mounted) return;
+      if (result.syncedLyrics.trim().isNotEmpty) {
+        await _applyLyrics(
+          SyncedLyrics.fromLRC(
+            songTitle: track.title,
+            artist: track.artist,
+            lrcContent: result.syncedLyrics,
+          ),
+          sourceLrc: result.syncedLyrics,
+        );
+      } else if (result.plainLyrics.trim().isNotEmpty) {
+        await _applyLyrics(
+          SyncedLyrics(
+            songTitle: track.title,
+            artist: track.artist,
+            lines: [
+              for (final l in result.plainLyrics.split('\n'))
+                if (l.trim().isNotEmpty)
+                  LyricLine(timestamp: Duration.zero, text: l.trim()),
+            ],
+          ),
+        );
+      }
     } finally {
       if (mounted) setState(() => _openDialogs--);
     }
@@ -428,22 +446,25 @@ class _LyricsViewState extends State<LyricsView>
     if (lyrics == null) return;
     setState(() => _openDialogs++);
     try {
-    await showDialog<void>(
-      context: _dialogContext(),
-      builder: (ctx) => _LyricsSyncDialog(
-        lyrics: lyrics,
-        positionNotifier: _position,
-        offset: _lyricsOffset,
-        accentColor: context.read<ThemeController>().accentColor,
-        onOffsetChanged: (offset) {
-          setState(() => _lyricsOffset = offset);
-          final track = _track;
-          if (track != null) {
-            context.read<SettingsStore>().saveLyricsOffsetFor(track.id, offset);
-          }
-        },
-      ),
-    );
+      await showDialog<void>(
+        context: _dialogContext(),
+        builder: (ctx) => _LyricsSyncDialog(
+          lyrics: lyrics,
+          positionNotifier: _position,
+          offset: _lyricsOffset,
+          accentColor: context.read<ThemeController>().accentColor,
+          onOffsetChanged: (offset) {
+            setState(() => _lyricsOffset = offset);
+            final track = _track;
+            if (track != null) {
+              context.read<SettingsStore>().saveLyricsOffsetFor(
+                track.id,
+                offset,
+              );
+            }
+          },
+        ),
+      );
     } finally {
       if (mounted) setState(() => _openDialogs--);
     }
@@ -490,9 +511,15 @@ class _LyricsViewState extends State<LyricsView>
       setState(() => _sweepEnabled = next);
       await context.read<SettingsStore>().setLyricsSweepEnabled(next);
     };
-    LyricsView.activeActions['offset'] = _lyrics == null ? null : _showSyncDialog;
-    LyricsView.activeActions['search'] = _track == null ? null : _showSearchDialog;
-    LyricsView.activeActions['share'] = _lyrics == null ? null : _showShareDialog;
+    LyricsView.activeActions['offset'] = _lyrics == null
+        ? null
+        : _showSyncDialog;
+    LyricsView.activeActions['search'] = _track == null
+        ? null
+        : _showSearchDialog;
+    LyricsView.activeActions['share'] = _lyrics == null
+        ? null
+        : _showShareDialog;
     // Refresh signal for the sheet header (Android): it reads the map during
     // ITS OWN build (earlier in the frame), so it must rebuild to pick up
     // availability changes (lyrics fetched, track changed, etc.).
@@ -563,9 +590,9 @@ class _LyricsViewState extends State<LyricsView>
                       : null,
                   accent != null
                       ? (ArtworkPaletteService.prefersBlackInk(accent)
-                            ? Colors.black
-                            : Colors.white)
-                          .withValues(alpha: 0.65)
+                                ? Colors.black
+                                : Colors.white)
+                            .withValues(alpha: 0.65)
                       : null,
                 ),
               ),
@@ -588,10 +615,8 @@ class _LyricsViewState extends State<LyricsView>
   ) {
     // Contraste sobre el fondo de acento (solo desktop; embedded conserva
     // el esquema del tema). Misma validación que el player.
-    final Color contentColor =
-        onAccent ?? theme.colorScheme.onSurface;
-    final Color softColor =
-        mutedAccent ?? theme.colorScheme.onSurfaceVariant;
+    final Color contentColor = onAccent ?? theme.colorScheme.onSurface;
+    final Color softColor = mutedAccent ?? theme.colorScheme.onSurfaceVariant;
     final header = Padding(
       padding: embedded
           ? const EdgeInsets.fromLTRB(4, 6, 4, 0)
@@ -714,13 +739,7 @@ class _LyricsViewState extends State<LyricsView>
       children: [
         if (!embedded) header,
         Expanded(
-          child: _buildBody(
-            theme,
-            l10n,
-            accent,
-            embedded,
-            onAccent: onAccent,
-          ),
+          child: _buildBody(theme, l10n, accent, embedded, onAccent: onAccent),
         ),
       ],
     );
@@ -750,7 +769,8 @@ class _LyricsViewState extends State<LyricsView>
         child: Text(
           l10n.lyricsNoTrack,
           style: theme.textTheme.bodyMedium?.copyWith(
-            color: onAccent?.withValues(alpha: 0.65) ??
+            color:
+                onAccent?.withValues(alpha: 0.65) ??
                 theme.colorScheme.onSurfaceVariant,
           ),
         ),
@@ -803,12 +823,13 @@ class _LyricsViewState extends State<LyricsView>
         // background; embedded (Android) derives it from the player overlay's
         // accent (the lyrics sit on that same accent surface). Same
         // validation everywhere — letters are never painted accent-colored.
-        final bwnAccent = onAccent ??
+        final bwnAccent =
+            onAccent ??
             (accent == null
                 ? null
                 : ArtworkPaletteService.prefersBlackInk(accent)
-                    ? Colors.black
-                    : Colors.white);
+                ? Colors.black
+                : Colors.white);
         final lyricsDisplay = LyricsDisplay(
           lyrics: lyrics,
           positionNotifier: _position,
@@ -1126,12 +1147,18 @@ class _LyricsSearchDialog extends StatefulWidget {
   /// separados y con la query libre no encuentra nada.
   final String? titleHint;
   final String? artistHint;
+  final String? videoId;
+  final Duration? duration;
+  final String? album;
   final Color? accentColor;
 
   const _LyricsSearchDialog({
     required this.initialQuery,
     this.titleHint,
     this.artistHint,
+    this.videoId,
+    this.duration,
+    this.album,
     this.accentColor,
   });
 
@@ -1146,14 +1173,21 @@ class _LyricsSearchDialogState extends State<_LyricsSearchDialog> {
   String? _error;
   String _selectedProvider = 'all';
 
-  /// Opciones de proveedor: SOLO las dos fuentes activas (KPoe → LRCLIB).
-  /// Se eliminó Unison (cadena automática y manual) para que Android no
-  /// haga consultas en serie que tardaban muchísimo.
-  static const _providerValues = ['all', 'kpoe', 'lrclib'];
+  static const _providerValues = [
+    'all',
+    'betterlyrics',
+    'binilyrics',
+    'qq',
+    'kpoe',
+    'lrclib',
+  ];
 
   String _providerLabel(String value, AppLocalizations l10n) {
     return switch (value) {
       'all' => l10n.providerAll,
+      'betterlyrics' => l10n.providerBetterLyrics,
+      'binilyrics' => l10n.providerBiniLyrics,
+      'qq' => l10n.providerQq,
       'kpoe' => l10n.providerKpoe,
       'lrclib' => l10n.providerLrclib,
       _ => value,
@@ -1182,10 +1216,17 @@ class _LyricsSearchDialogState extends State<_LyricsSearchDialog> {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(
-                _providerLabel(_selectedProvider, AppLocalizations.of(context)),
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: theme.colorScheme.onSurface,
+              Flexible(
+                child: Text(
+                  _providerLabel(
+                    _selectedProvider,
+                    AppLocalizations.of(context),
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: theme.colorScheme.onSurface,
+                  ),
                 ),
               ),
               const SizedBox(width: 6),
@@ -1264,6 +1305,9 @@ class _LyricsSearchDialogState extends State<_LyricsSearchDialog> {
         provider: _selectedProvider,
         titleHint: widget.titleHint,
         artistHint: widget.artistHint,
+        videoId: widget.videoId,
+        duration: widget.duration,
+        album: widget.album,
       );
       if (!mounted) return;
       setState(() {
@@ -1375,13 +1419,18 @@ class _LyricsSearchDialogState extends State<_LyricsSearchDialog> {
                   ),
                   const SizedBox(width: 8),
                   Text(
-                    'Proveedor:',
+                    l10n.provider,
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: theme.colorScheme.onSurfaceVariant,
                     ),
                   ),
-                  const Spacer(),
-                  _buildProviderSelector(theme),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Align(
+                      alignment: Alignment.centerRight,
+                      child: _buildProviderSelector(theme),
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -1638,10 +1687,7 @@ class LyricsShareDialogState extends State<LyricsShareDialog> {
   @override
   void initState() {
     super.initState();
-    final idx = widget.initialIndex.clamp(
-      0,
-      widget.lyrics.lines.length - 1,
-    );
+    final idx = widget.initialIndex.clamp(0, widget.lyrics.lines.length - 1);
     _selStart = _selEnd = idx;
     _pos = ValueNotifier(
       widget.lyrics.lines[idx].timestamp + const Duration(milliseconds: 50),
@@ -1722,9 +1768,7 @@ class LyricsShareDialogState extends State<LyricsShareDialog> {
       }
 
       // DESKTOP: file_selector con nombre sugerido.
-      final safe = widget.trackTitle
-          .replaceAll(RegExp(r'[^\w\s-]'), '')
-          .trim();
+      final safe = widget.trackTitle.replaceAll(RegExp(r'[^\w\s-]'), '').trim();
       final suggested = '${safe.isEmpty ? 'lyrics' : safe} - scrup.png';
       final location = await getSaveLocation(
         suggestedName: suggested,
@@ -1755,15 +1799,11 @@ class LyricsShareDialogState extends State<LyricsShareDialog> {
 
   /// Guarda el PNG en la galería de Android vía MediaStore (canal nativo de
   /// MainActivity). Devuelve true si la inserción fue exitosa.
-  static const _saveChannel = MethodChannel(
-    'com.scrup.scrup/save_image',
-  );
+  static const _saveChannel = MethodChannel('com.scrup.scrup/save_image');
 
   Future<bool> _saveToAndroidGallery(Uint8List bytes) async {
     try {
-      final safe = widget.trackTitle
-          .replaceAll(RegExp(r'[^\w\s-]'), '')
-          .trim();
+      final safe = widget.trackTitle.replaceAll(RegExp(r'[^\w\s-]'), '').trim();
       final result = await _saveChannel.invokeMethod<bool>('savePng', {
         'bytes': bytes,
         'displayName':
@@ -1837,9 +1877,7 @@ class LyricsShareDialogState extends State<LyricsShareDialog> {
         child: LyricsDisplay(
           lyrics: widget.lyrics,
           positionNotifier: _pos,
-          selectedLines: {
-            for (var i = _selStart; i <= _selEnd; i++) i,
-          },
+          selectedLines: {for (var i = _selStart; i <= _selEnd; i++) i},
           onLineSelected: _onLineTap,
           // White base: selected lines pure WHITE, unselected render as
           // GRAY (white at 30% on the dark surface). No accent tint here.
@@ -1881,7 +1919,8 @@ class LyricsShareDialogState extends State<LyricsShareDialog> {
                 IconButton(
                   icon: const Icon(Icons.close_rounded, size: 20),
                   tooltip: l10n.close,
-                  onPressed: widget.onCloseContainer ??
+                  onPressed:
+                      widget.onCloseContainer ??
                       () => Navigator.of(context).pop(),
                 ),
               ],
@@ -1899,10 +1938,7 @@ class LyricsShareDialogState extends State<LyricsShareDialog> {
                   )
                 : selector,
           ),
-          if (_previewing) ...[
-            const SizedBox(height: 6),
-            controls,
-          ],
+          if (_previewing) ...[const SizedBox(height: 6), controls],
           const SizedBox(height: 8),
           // Botón CONTINUAR (paso 1) — mismo estilo que el botón de
           // sincronización (FilledButton del dialog de sync).
