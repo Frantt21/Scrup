@@ -1566,8 +1566,8 @@ class _MobilePlayerOverlayState extends State<MobilePlayerOverlay>
       mainAxisSize: MainAxisSize.min,
       children: [
         // Titulo/artista a la IZQUIERDA, favorito al extremo derecho. El
-        // [_flushGlyph] compensa la holgura interna del IconButton para que
-        // el glifo quede alineado con el borde del artwork.
+        // botón completo se desplaza para alinear glifo y área táctil con el
+        // borde del artwork.
         ListenableBuilder(
           listenable: Listenable.merge([
             _nTrack,
@@ -1615,19 +1615,22 @@ class _MobilePlayerOverlayState extends State<MobilePlayerOverlay>
                     ],
                   ),
                 ),
-                // Favorito: glifo alineado al extremo derecho del artwork.
-                IconButton(
-                  icon: _flushGlyph(
-                    right: true,
+                // Favorito: glifo y zona pulsable alineados al extremo derecho
+                // del artwork.
+                Transform.translate(
+                  offset: const Offset(12, 0),
+                  child: IconButton(
                     icon: Icon(
                       fav
                           ? Icons.favorite_rounded
                           : Icons.favorite_border_rounded,
                     ),
+                    color: fav ? _staticWhite : _staticWhiteA(0.85),
+                    tooltip: fav
+                        ? 'Quitar de favoritos'
+                        : 'Agregar a favoritos',
+                    onPressed: _toggleFavorite,
                   ),
-                  color: fav ? _staticWhite : _staticWhiteA(0.85),
-                  tooltip: fav ? 'Quitar de favoritos' : 'Agregar a favoritos',
-                  onPressed: _toggleFavorite,
                 ),
               ],
             );
@@ -1756,22 +1759,6 @@ class _MobilePlayerOverlayState extends State<MobilePlayerOverlay>
   /// Relleno translúcido de los contenedores cuadrado/ancho del transporte.
   /// Idéntico al de los botones prev/play/next para que se vean uniformes.
   Color get _tileColor => _staticWhite.withValues(alpha: 0.10);
-
-  /// Compensa la holgura interna del [IconButton] (el glifo queda centrado
-  /// en el área táctil de 48dp): lo desplaza hacia el borde de la fila para
-  /// que quede alineado con el extremo del artwork (y de la barra de
-  /// progreso), sin mover el área táctil.
-  Widget _flushGlyph({
-    required Widget icon,
-    required bool right,
-    double iconSize = 24,
-  }) {
-    final shift = (48 - iconSize) / 2;
-    return Transform.translate(
-      offset: Offset(right ? shift : -shift, 0),
-      child: icon,
-    );
-  }
 
   IconData _repeatIcon(LoopMode mode) {
     switch (mode) {
@@ -1953,31 +1940,28 @@ class _SeekBarState extends State<_SeekBar> {
             ),
             // Separación del tiempo respecto a la barra: no queda pegado.
             const SizedBox(height: 10),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    _fmtDur(
-                      _dragging
-                          ? Duration(milliseconds: _dragValue.round())
-                          : widget.posN.value,
-                    ),
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: _barColor.withValues(alpha: 0.85),
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  _fmtDur(
+                    _dragging
+                        ? Duration(milliseconds: _dragValue.round())
+                        : widget.posN.value,
                   ),
-                  Text(
-                    _fmtDur(dur),
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: _barColor.withValues(alpha: 0.85),
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: _barColor.withValues(alpha: 0.85),
+                    fontFeatures: const [FontFeature.tabularFigures()],
                   ),
-                ],
-              ),
+                ),
+                Text(
+                  _fmtDur(dur),
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: _barColor.withValues(alpha: 0.85),
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ],
             ),
           ],
         );

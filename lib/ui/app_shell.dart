@@ -1460,9 +1460,6 @@ class _AppShellState extends State<AppShell> {
           decoration: BoxDecoration(
             color: cs.surfaceContainerHigh.withValues(alpha: 0.72),
             borderRadius: BorderRadius.circular(28),
-            border: Border.all(
-              color: cs.outlineVariant.withValues(alpha: 0.22),
-            ),
           ),
           child: LayoutBuilder(
             builder: (context, constraints) {

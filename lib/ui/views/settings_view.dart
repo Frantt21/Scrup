@@ -486,7 +486,7 @@ class _SettingsViewState extends State<SettingsView> {
             width: width,
             height: MediaQuery.sizeOf(dialogContext).height,
             child: Material(
-              color: dCs.surfaceContainer,
+              color: Colors.black,
               clipBehavior: Clip.antiAlias,
               shape: const RoundedRectangleBorder(
                 borderRadius: BorderRadius.horizontal(
@@ -498,7 +498,7 @@ class _SettingsViewState extends State<SettingsView> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(20, 16, 8, 12),
+                      padding: const EdgeInsets.fromLTRB(20, 16, 20, 12),
                       child: Row(
                         children: [
                           Icon(Icons.settings_rounded, color: dCs.primary),
@@ -511,19 +511,8 @@ class _SettingsViewState extends State<SettingsView> {
                               ),
                             ),
                           ),
-                          IconButton(
-                            icon: const Icon(Icons.close_rounded),
-                            tooltip: MaterialLocalizations.of(
-                              dialogContext,
-                            ).closeButtonTooltip,
-                            onPressed: () => Navigator.of(dialogContext).pop(),
-                          ),
                         ],
                       ),
-                    ),
-                    Divider(
-                      height: 1,
-                      color: dCs.outlineVariant.withValues(alpha: 0.18),
                     ),
                     Expanded(
                       child: ListView(
