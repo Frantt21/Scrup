@@ -187,6 +187,24 @@ class YtmPlaylist {
   final List<Track> tracks;
 }
 
+class InnerTubeAudioStream {
+  const InnerTubeAudioStream({
+    required this.client,
+    this.url,
+    this.extension = 'webm',
+    this.hlsManifestUrl,
+    this.hlsUserAgent,
+    this.userAgent,
+  });
+
+  final String client;
+  final String? url;
+  final String extension;
+  final String? hlsManifestUrl;
+  final String? hlsUserAgent;
+  final String? userAgent;
+}
+
 /// YouTube Music search via undocumented InnerTube API.
 /// Returns songs with clean metadata. Fallback required on failure.
 class YtMusicService {
@@ -2053,6 +2071,236 @@ class YtMusicService {
     }
     return any;
   }
+
+  static const _iosProducerClientVersion = '0.147.945';
+  static const _iosProducerUserAgent =
+      'com.google.ios.youtubeproducer/0.147.945 '
+      '(iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)';
+
+  Future<String?> getIosProducerAudioStreamUrl(String videoId) async =>
+      (await resolveIosProducerAudio(videoId))?.url;
+
+  Future<InnerTubeAudioStream?> resolveIosProducerAudio(String videoId) async {
+    final body = jsonEncode({
+      'videoId': videoId,
+      'context': {
+        'client': {
+          'clientName': 'IOS_PRODUCER',
+          'clientVersion': _iosProducerClientVersion,
+          'deviceMake': 'Apple',
+          'deviceModel': 'iPhone16,2',
+          'userAgent': _iosProducerUserAgent,
+          'osName': 'iPhone',
+          'osVersion': '18.3.2.22D82',
+          'hl': 'en',
+          'gl': 'US',
+        },
+      },
+      'contentCheckOk': true,
+      'racyCheckOk': true,
+    });
+    http.Response res;
+    try {
+      res = await _client
+          .post(
+            Uri.parse('$_wwwPlayerEndpoint?prettyPrint=false'),
+            headers: const {
+              'Content-Type': 'application/json',
+              'User-Agent': _iosProducerUserAgent,
+              'X-YouTube-Client-Name': '92',
+              'X-YouTube-Client-Version': _iosProducerClientVersion,
+              'Origin': 'https://www.youtube.com',
+            },
+            body: body,
+          )
+          .timeout(const Duration(seconds: 8));
+    } catch (_) {
+      return null;
+    }
+    if (res.statusCode != 200) {
+      debugPrint('[innertube-ios] HTTP ${res.statusCode}');
+      return null;
+    }
+    final Map<String, dynamic> data;
+    try {
+      data = jsonDecode(utf8.decode(res.bodyBytes));
+    } catch (_) {
+      return null;
+    }
+    final status = data['playabilityStatus']?['status'];
+    if (status != 'OK') {
+      debugPrint(
+        '[innertube-ios] status=$status '
+        'reason=${data['playabilityStatus']?['reason']}',
+      );
+      return null;
+    }
+    final streamingData = data['streamingData'];
+    if (streamingData is! Map<String, dynamic>) return null;
+    final audio = _bestAdaptiveAudio(streamingData, const [140, 139]);
+    final hls = streamingData['hlsManifestUrl'] as String?;
+    if (audio == null && (hls == null || hls.isEmpty)) return null;
+    return InnerTubeAudioStream(
+      client: 'IOS_PRODUCER',
+      url: audio?.url,
+      extension: audio?.extension ?? 'm4a',
+      hlsManifestUrl: hls,
+      hlsUserAgent: _iosProducerUserAgent,
+      userAgent: _iosProducerUserAgent,
+    );
+  }
+
+  static const _visionOsClientVersion = '1.02';
+  static const _visionOsUserAgent =
+      'Mozilla/5.0 (Macintosh; Intel Mac OS X 15_7_3) '
+      'AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15';
+  static String? _visionVisitorData;
+  static DateTime? _visionVisitorAt;
+  static Future<String?>? _visionVisitorInflight;
+
+  Future<InnerTubeAudioStream?> resolveVisionOsAudio(String videoId) async {
+    final visitor = await _visionOsVisitorData();
+    final client = <String, String>{
+      'clientName': 'VISIONOS',
+      'clientVersion': _visionOsClientVersion,
+      'deviceMake': 'Apple',
+      'deviceModel': 'RealityDevice17,1',
+      'userAgent': _visionOsUserAgent,
+      'osName': 'visionOS',
+      'osVersion': '26.5.23O471',
+      'hl': 'en',
+      'gl': 'US',
+    };
+    if (visitor != null) client['visitorData'] = visitor;
+    final body = jsonEncode({
+      'videoId': videoId,
+      'context': {'client': client},
+      'contentCheckOk': true,
+      'racyCheckOk': true,
+    });
+    final headers = <String, String>{
+      'Content-Type': 'application/json',
+      'User-Agent': _visionOsUserAgent,
+      'X-YouTube-Client-Name': '101',
+      'X-YouTube-Client-Version': _visionOsClientVersion,
+      'Origin': 'https://www.youtube.com',
+    };
+    if (visitor != null) headers['X-Goog-Visitor-Id'] = visitor;
+    http.Response res;
+    try {
+      res = await _client
+          .post(
+            Uri.parse('$_wwwPlayerEndpoint?prettyPrint=false'),
+            headers: headers,
+            body: body,
+          )
+          .timeout(const Duration(seconds: 8));
+    } catch (_) {
+      return null;
+    }
+    if (res.statusCode != 200) {
+      debugPrint('[innertube-visionos] HTTP ${res.statusCode}');
+      return null;
+    }
+    final Map<String, dynamic> data;
+    try {
+      data = jsonDecode(utf8.decode(res.bodyBytes));
+    } catch (_) {
+      return null;
+    }
+    final status = data['playabilityStatus']?['status'];
+    if (status != 'OK') {
+      debugPrint(
+        '[innertube-visionos] status=$status '
+        'reason=${data['playabilityStatus']?['reason']}',
+      );
+      return null;
+    }
+    final streamingData = data['streamingData'];
+    if (streamingData is! Map<String, dynamic>) return null;
+    final audio = _bestAdaptiveAudio(streamingData, const [251, 140, 139]);
+    final hls = streamingData['hlsManifestUrl'] as String?;
+    if (audio == null && (hls == null || hls.isEmpty)) return null;
+    return InnerTubeAudioStream(
+      client: 'VISIONOS',
+      url: audio?.url,
+      extension: audio?.extension ?? 'webm',
+      hlsManifestUrl: hls,
+      hlsUserAgent: _visionOsUserAgent,
+      userAgent: _visionOsUserAgent,
+    );
+  }
+
+  Future<String?> _visionOsVisitorData() async {
+    final cached = _visionVisitorData;
+    final at = _visionVisitorAt;
+    if (cached != null &&
+        at != null &&
+        DateTime.now().difference(at) < const Duration(minutes: 10)) {
+      return cached;
+    }
+    final inflight = _visionVisitorInflight;
+    if (inflight != null) return inflight;
+    final f = _fetchVisionOsVisitorData();
+    _visionVisitorInflight = f;
+    try {
+      return await f;
+    } finally {
+      if (identical(_visionVisitorInflight, f)) {
+        _visionVisitorInflight = null;
+      }
+    }
+  }
+
+  Future<String?> _fetchVisionOsVisitorData() async {
+    try {
+      final res = await _client
+          .get(
+            Uri.parse('https://music.youtube.com/'),
+            headers: const {'User-Agent': _visionOsUserAgent},
+          )
+          .timeout(const Duration(seconds: 8));
+      if (res.statusCode != 200) return null;
+      final match = RegExp(
+        r'"VISITOR_DATA":"([^"]+)"',
+      ).firstMatch(utf8.decode(res.bodyBytes));
+      final value = match?.group(1);
+      if (value == null || value.isEmpty) return null;
+      _visionVisitorData = value;
+      _visionVisitorAt = DateTime.now();
+      return value;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static ({String url, String extension})? _bestAdaptiveAudio(
+    Map<String, dynamic> streamingData,
+    List<int> preferredItags,
+  ) {
+    final adaptive = streamingData['adaptiveFormats'] as List<dynamic>? ?? [];
+    for (final itag in preferredItags) {
+      for (final raw in adaptive) {
+        if (raw is! Map<String, dynamic>) continue;
+        if (raw['itag'] != itag) continue;
+        final mime = raw['mimeType'] as String? ?? '';
+        final url = raw['url'] as String?;
+        if (!mime.startsWith('audio/') || url == null || url.isEmpty) continue;
+        return (url: url, extension: _audioExtension(mime));
+      }
+    }
+    for (final raw in adaptive) {
+      if (raw is! Map<String, dynamic>) continue;
+      final mime = raw['mimeType'] as String? ?? '';
+      final url = raw['url'] as String?;
+      if (!mime.startsWith('audio/') || url == null || url.isEmpty) continue;
+      return (url: url, extension: _audioExtension(mime));
+    }
+    return null;
+  }
+
+  static String _audioExtension(String mime) =>
+      mime.contains('webm') ? 'webm' : 'm4a';
 
   void close() => _client.close();
 }

@@ -118,6 +118,63 @@ StreamingDownload streamingWithFallback(
   );
 }
 
+@visibleForTesting
+String? pickHlsAudioPlaylist(String master) {
+  String? first;
+  final uriRe = RegExp(r'URI="([^"]+)"');
+  for (final raw in master.split('\n')) {
+    final line = raw.trim();
+    if (!line.startsWith('#EXT-X-MEDIA:') || !line.contains('TYPE=AUDIO')) {
+      continue;
+    }
+    final uri = uriRe.firstMatch(line)?.group(1);
+    if (uri == null || uri.isEmpty) continue;
+    if (line.contains('GROUP-ID="234"')) return uri;
+    first ??= uri;
+  }
+  return first;
+}
+
+@visibleForTesting
+List<({String url, double duration})> parseHlsMediaPlaylist(
+  String text,
+  Uri base,
+) {
+  final segments = <({String url, double duration})>[];
+  var pending = 0.0;
+  for (final raw in text.split('\n')) {
+    final line = raw.trim();
+    if (line.startsWith('#EXTINF:')) {
+      final value = line.substring(8).split(',').first.trim();
+      pending = double.tryParse(value) ?? 0;
+    } else if (line.isNotEmpty && !line.startsWith('#')) {
+      segments.add((url: base.resolve(line).toString(), duration: pending));
+      pending = 0;
+    }
+  }
+  return segments;
+}
+
+@visibleForTesting
+List<int> stripHlsId3(List<int> data) {
+  var start = 0;
+  while (data.length - start >= 10 &&
+      data[start] == 0x49 &&
+      data[start + 1] == 0x44 &&
+      data[start + 2] == 0x33) {
+    final size =
+        ((data[start + 6] & 0x7f) << 21) |
+        ((data[start + 7] & 0x7f) << 14) |
+        ((data[start + 8] & 0x7f) << 7) |
+        (data[start + 9] & 0x7f);
+    final footer = (data[start + 5] & 0x10) != 0 ? 10 : 0;
+    start += 10 + size + footer;
+  }
+  if (start <= 0) return data;
+  if (start >= data.length) return const [];
+  return data.sublist(start);
+}
+
 /// Orchestrates yt-dlp for search and download (streaming or full).
 class YtDlpService {
   static const int _searchCacheMax = 20;
@@ -430,39 +487,20 @@ class YtDlpService {
         onProgress: onProgress,
       );
     }
-    // DESKTOP: InnerTube + HTTP primero; yt-dlp de respaldo.
-    //
-    // Mismos motivos que en Android (ver [_startStreamingAndroid]): resolver
-    // la URL es una petición HTTPS (~150ms medidos) frente al arranque del
-    // proceso yt-dlp (~2-3s), y el cliente ANDROID de InnerTube no sufre el
-    // "Sign in to confirm you're not a bot" que YouTube sirve a la extracción
-    // de descarga de yt-dlp desde algunas IPs. Contrapartida medida en una
-    // pista de 3:29: el itag 18 que sirve InnerTube es MUXED (h264 360x360
-    // ~40kbps + aac 96k) y ocupó 3.53 MB frente a 3.31 MB del opus audio-only
-    // de yt-dlp → +6% de disco y el audio un poco por debajo.
-    final url = await _desktopInnertubeUrl(
+    final candidate = await _resolveInnertubeAudio(
       videoId,
     ).timeout(const Duration(seconds: 4), onTimeout: () => null);
-    if (url != null) {
-      _ytLog('stream(desktop) id=$videoId InnerTube muxed ok');
-      final http = await _streamHttp(
-        url,
+    if (candidate != null) {
+      _ytLog(
+        'stream(desktop) id=$videoId InnerTube ${candidate.client} '
+        '${candidate.url != null ? 'audio-only' : 'HLS'} ok',
+      );
+      return _streamFromInnertube(
+        candidate,
         videoId,
         outputDir: outputDir,
         title: title,
-        fromInnertube: true,
         onProgress: onProgress,
-      );
-      // Si el camino rápido muere a mitad (URL caducada, 403), el respaldo
-      // reintenta con yt-dlp en vez de dejar la pista sin descargar.
-      return streamingWithFallback(
-        http,
-        () => _streamYtDlp(
-          videoId,
-          outputDir: outputDir,
-          title: title,
-          onProgress: onProgress,
-        ),
       );
     }
     _ytLog('stream(desktop) id=$videoId sin InnerTube → yt-dlp');
@@ -696,11 +734,6 @@ class YtDlpService {
     );
   }
 
-  // Streaming on Android: two resolvers race. InnerTube muxed URL (one
-  // HTTPS POST, ~300ms) vs yt-dlp with --no-js-runtimes and bestaudio/best
-  // (visionos audio-only https formats). Both go through the 1-byte range
-  // probe so a dead URL never reaches the player, and the resolved-URL
-  // cache short-circuits everything when the track was pre-resolved.
   Future<StreamingDownload> _startStreamingAndroid(
     String videoId, {
     required String outputDir,
@@ -709,32 +742,34 @@ class YtDlpService {
   }) async {
     _ytLog('stream(android) start id=$videoId title=${title ?? '-'}');
 
-    final ytdlpUrlF = _androidGetUrl(videoId);
-    final innertubeF = _innertubeMuxedValidatedUrl(videoId);
+    final innertubeF = _resolveInnertubeAudio(videoId);
 
-    String? streamUrl;
+    InnerTubeAudioStream? candidate;
     try {
-      streamUrl = await innertubeF.timeout(
+      candidate = await innertubeF.timeout(
         const Duration(seconds: 4),
         onTimeout: () => null,
       );
-      if (streamUrl != null) {
-        _ytLog('stream(android) id=$videoId innertube muxed URL ok');
+      if (candidate != null) {
+        _ytLog(
+          'stream(android) id=$videoId InnerTube ${candidate.client} '
+          '${candidate.url != null ? 'audio-only' : 'HLS'} ok',
+        );
       }
     } catch (_) {}
-    final bool fromInnertube = streamUrl != null;
-
-    // InnerTube sin URL (o caído): la extracción de yt-dlp. PERO si ese
-    // get-url se está sirviendo de un presolve BATCH en curso (espera por
-    // lote), no bloquear detrás de las 12 URLs del lote: esperar como máximo
-    // [_presolveJoinWait] y si no llegó, extraer SOLO este vídeo en paralelo
-    // (una URL llega mucho antes que el lote completo).
-    if (!fromInnertube) {
-      streamUrl = await ytdlpUrlF.timeout(
-        _presolveJoinWait,
-        onTimeout: () => _doAndroidGetUrl(videoId),
+    if (candidate != null) {
+      return _streamFromInnertube(
+        candidate,
+        videoId,
+        outputDir: outputDir,
+        title: title,
+        onProgress: onProgress,
       );
     }
+
+    final streamUrl = await _androidGetUrl(
+      videoId,
+    ).timeout(_presolveJoinWait, onTimeout: () => _doAndroidGetUrl(videoId));
     if (streamUrl == null) {
       _ytLog('stream(android) id=$videoId sin URL');
       throw YtDlpException(
@@ -747,53 +782,165 @@ class YtDlpService {
       videoId,
       outputDir: outputDir,
       title: title,
-      fromInnertube: fromInnertube,
+      fromInnertube: false,
       onProgress: onProgress,
     );
   }
 
-  /// Cuánto espera el primer play a un presolve batch en curso antes de
-  /// extraer por su cuenta. El lote (python boot + N URLs) tarda bastante
-  /// más que una extracción individual; esperar completo era parte de los
-  /// 9-10s percibidos en el primer play.
   static const Duration _presolveJoinWait = Duration(seconds: 4);
 
-  /// URL de InnerTube para desktop, con la caché de URLs delante (una URL
-  /// muxed vive ~6h y el TTL de la caché es de 5h): repetir una pista en la
-  /// misma sesión —o en la siguiente— no vuelve a pedir la URL. La entrada
-  /// cacheada se valida con el probe de rango: si ya no sirve, se descarta y
-  /// se resuelve de nuevo.
-  Future<String?> _desktopInnertubeUrl(String videoId) async {
-    await _loadUrlCache();
-    final cached = _cachedResolvedUrl(videoId);
-    if (cached != null) {
-      if (await _urlAcceptsRange(cached)) {
-        _ytLog('stream(desktop) id=$videoId URL desde caché');
-        return cached;
+  Future<StreamingDownload> _streamFromInnertube(
+    InnerTubeAudioStream candidate,
+    String videoId, {
+    required String outputDir,
+    String? title,
+    void Function(double? percent)? onProgress,
+  }) async {
+    Future<StreamingDownload> ytdlpFallback() => _streamYtDlp(
+      videoId,
+      outputDir: outputDir,
+      title: title,
+      onProgress: onProgress,
+    );
+
+    Future<StreamingDownload> hlsThenYtdlp() async {
+      final manifest = candidate.hlsManifestUrl;
+      if (manifest == null || manifest.isEmpty) return ytdlpFallback();
+      try {
+        final hls = await _streamHls(
+          manifest,
+          videoId,
+          outputDir: outputDir,
+          title: title,
+          userAgent: candidate.hlsUserAgent ?? candidate.userAgent,
+          onProgress: onProgress,
+        );
+        return streamingWithFallback(hls, ytdlpFallback);
+      } catch (e) {
+        _ytLog('stream id=$videoId HLS no arrancó: $e → yt-dlp');
+        return ytdlpFallback();
       }
-      _resolvedUrls.remove(videoId);
     }
-    return _innertubeMuxedValidatedUrl(videoId);
+
+    final url = candidate.url;
+    if (url == null || url.isEmpty) {
+      _ytLog('stream id=$videoId usando HLS (${candidate.client})');
+      return hlsThenYtdlp();
+    }
+
+    final http = await _streamHttp(
+      url,
+      videoId,
+      outputDir: outputDir,
+      extension: candidate.extension,
+      title: title,
+      fromInnertube: true,
+      onProgress: onProgress,
+    );
+    return streamingWithFallback(http, hlsThenYtdlp);
   }
 
-  // InnerTube ANDROID-client MUXED URL (www.youtube.com — serves any video,
-  // unlike the music endpoint) accepted only if it passes the range probe.
-  // Not PO-token gated; ~300ms. Fast path for the first play.
-  Future<String?> _innertubeMuxedValidatedUrl(String videoId) async {
-    try {
-      final yt = YtMusicService();
-      final u =
-          await yt.getAndroidMuxedStreamUrl(videoId) ??
-          // Music-catalog tracks: WEB_REMIX muxed as second try.
-          await yt.getMuxedStreamUrl(videoId);
-      if (u == null) return null;
-      if (await _urlAcceptsRange(u)) {
-        _cacheResolvedUrl(videoId, u);
-        return u;
+  Future<InnerTubeAudioStream?> _resolveInnertubeAudio(
+    String videoId, {
+    bool useCache = true,
+  }) async {
+    if (useCache) {
+      await _loadUrlCache();
+      final cached = _cachedResolved(videoId);
+      if (cached != null) {
+        if (await _urlAcceptsRange(cached.$1)) {
+          _ytLog('stream(innertube) id=$videoId URL desde caché');
+          return InnerTubeAudioStream(
+            client: 'cache',
+            url: cached.$1,
+            extension: cached.$2,
+          );
+        }
+        _resolvedUrls.remove(videoId);
       }
-      _ytLog('stream(android) id=$videoId innertube muxed rechazada');
-    } catch (e) {
-      _ytLog('stream(android) id=$videoId innertube muxed FAILED: $e');
+    }
+
+    final yt = YtMusicService();
+    String? hlsManifest;
+    String? hlsUserAgent;
+
+    Future<InnerTubeAudioStream?> tryCandidate(
+      Future<InnerTubeAudioStream?> future,
+      String label,
+    ) async {
+      try {
+        final c = await future;
+        if (c == null) return null;
+        if (c.hlsManifestUrl != null && c.hlsManifestUrl!.isNotEmpty) {
+          hlsManifest ??= c.hlsManifestUrl;
+          hlsUserAgent ??= c.hlsUserAgent ?? c.userAgent;
+        }
+        final url = c.url;
+        if (url == null || url.isEmpty) return null;
+        if (await _urlAcceptsRange(url)) {
+          _cacheResolvedUrl(videoId, url, extension: c.extension);
+          _ytLog('stream(innertube) id=$videoId $label ok (${c.extension})');
+          return InnerTubeAudioStream(
+            client: c.client,
+            url: url,
+            extension: c.extension,
+            hlsManifestUrl: c.hlsManifestUrl ?? hlsManifest,
+            hlsUserAgent: c.hlsUserAgent ?? hlsUserAgent,
+            userAgent: c.userAgent,
+          );
+        }
+        _ytLog('stream(innertube) id=$videoId $label URL rechazada');
+      } catch (e) {
+        _ytLog('stream(innertube) id=$videoId $label FAILED: $e');
+      }
+      return null;
+    }
+
+    Future<InnerTubeAudioStream?> urlCandidate(
+      Future<String?> future,
+      String client,
+      String extension,
+    ) async {
+      final url = await future;
+      if (url == null || url.isEmpty) return null;
+      return InnerTubeAudioStream(
+        client: client,
+        url: url,
+        extension: extension,
+      );
+    }
+
+    final ios = await tryCandidate(
+      yt.resolveIosProducerAudio(videoId),
+      'ios-producer',
+    );
+    if (ios != null) return ios;
+
+    final vision = await tryCandidate(
+      yt.resolveVisionOsAudio(videoId),
+      'visionos',
+    );
+    if (vision != null) return vision;
+
+    final android = await tryCandidate(
+      urlCandidate(yt.getAndroidMuxedStreamUrl(videoId), 'ANDROID', 'mp4'),
+      'android',
+    );
+    if (android != null) return android;
+
+    final muxed = await tryCandidate(
+      urlCandidate(yt.getMuxedStreamUrl(videoId), 'WEB_REMIX', 'mp4'),
+      'web-remix',
+    );
+    if (muxed != null) return muxed;
+
+    if (hlsManifest != null) {
+      _ytLog('stream(innertube) id=$videoId solo HLS');
+      return InnerTubeAudioStream(
+        client: 'HLS',
+        hlsManifestUrl: hlsManifest,
+        hlsUserAgent: hlsUserAgent,
+      );
     }
     return null;
   }
@@ -827,6 +974,7 @@ class YtDlpService {
     String videoId, {
     required String outputDir,
     required bool fromInnertube,
+    String extension = 'webm',
     String? title,
     void Function(double? percent)? onProgress,
   }) async {
@@ -834,15 +982,16 @@ class YtDlpService {
     final partialCompleter = Completer<String>();
     var cancelled = false;
     final started = DateTime.now();
-    final outputPath = p.join(outputDir, '$videoId.webm');
+    final outputPath = p.join(outputDir, '$videoId.$extension');
     final partialPath = '$outputPath.part';
 
     // Single body for one download attempt. Returns true on success.
     Future<bool> attempt(String dlUrl) async {
       _ytLog('http start id=$videoId (${dlUrl.length} chars url)');
       final req = await HttpClient().getUrl(Uri.parse(dlUrl));
+      req.headers.set(HttpHeaders.rangeHeader, 'bytes=0-');
       final res = await req.close();
-      if (res.statusCode != 200) {
+      if (res.statusCode != 200 && res.statusCode != 206) {
         throw YtDlpException('HTTP ${res.statusCode} streaming audio');
       }
       final totalLen = res.contentLength;
@@ -888,18 +1037,17 @@ class YtDlpService {
           if (cancelled || partialCompleter.isCompleted) rethrow;
           _ytLog('http id=$videoId attempt 1 failed: $e');
         }
-        // Retry: a validated InnerTube URL, else a fresh muxed extraction
-        // (URLs expire/throttle; a second muxed request usually works).
-        _ytLog('http id=$videoId retry con URL alternativa');
-        String? alt;
         if (fromInnertube) {
-          alt = await _androidGetUrl(videoId);
-        } else {
-          alt = await _innertubeMuxedValidatedUrl(videoId);
+          throw YtDlpException('streaming InnerTube falló; usando respaldo');
         }
+        _ytLog('http id=$videoId retry con URL alternativa');
+        _resolvedUrls.remove(videoId);
+        final candidate = await _resolveInnertubeAudio(
+          videoId,
+          useCache: false,
+        );
+        var alt = candidate?.url;
         if (alt == null || alt == url) {
-          // The cached URL 403'd before expiry: drop it and re-extract.
-          _resolvedUrls.remove(videoId);
           alt = await _androidGetUrl(videoId);
         }
         if (alt == null || alt == url) {
@@ -929,6 +1077,191 @@ class YtDlpService {
     );
   }
 
+  static Future<String> _httpGetText(String url, {String? userAgent}) async {
+    final client = HttpClient()
+      ..connectionTimeout = const Duration(seconds: 6);
+    try {
+      final req = await client.getUrl(Uri.parse(url));
+      if (userAgent != null && userAgent.isNotEmpty) {
+        req.headers.set(HttpHeaders.userAgentHeader, userAgent);
+      }
+      final res = await req.close();
+      if (res.statusCode != 200) {
+        await res.drain<void>();
+        throw YtDlpException('HTTP ${res.statusCode} HLS');
+      }
+      return await utf8.decoder.bind(res).join();
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  static Future<List<int>> _httpGetBytes(
+    String url, {
+    String? userAgent,
+  }) async {
+    final client = HttpClient()
+      ..connectionTimeout = const Duration(seconds: 6);
+    try {
+      final req = await client.getUrl(Uri.parse(url));
+      if (userAgent != null && userAgent.isNotEmpty) {
+        req.headers.set(HttpHeaders.userAgentHeader, userAgent);
+      }
+      final res = await req.close();
+      if (res.statusCode != 200) {
+        await res.drain<void>();
+        throw YtDlpException('HTTP ${res.statusCode} HLS');
+      }
+      final bytes = <int>[];
+      await for (final chunk in res) {
+        bytes.addAll(chunk);
+      }
+      return bytes;
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  Future<StreamingDownload> _streamHls(
+    String manifestUrl,
+    String videoId, {
+    required String outputDir,
+    String? title,
+    String? userAgent,
+    void Function(double? percent)? onProgress,
+  }) async {
+    _ytLog('hls start id=$videoId');
+    final master = await _httpGetText(manifestUrl, userAgent: userAgent);
+    String mediaText;
+    String mediaUrl;
+    if (master.contains('#EXTINF:') && !master.contains('#EXT-X-STREAM-INF')) {
+      mediaText = master;
+      mediaUrl = manifestUrl;
+    } else {
+      final audioUri = pickHlsAudioPlaylist(master);
+      if (audioUri == null || audioUri.isEmpty) {
+        throw YtDlpException('HLS sin playlist de audio');
+      }
+      mediaUrl = Uri.parse(manifestUrl).resolve(audioUri).toString();
+      mediaText = await _httpGetText(mediaUrl, userAgent: userAgent);
+    }
+    if (mediaText.contains('#EXT-X-MAP:') ||
+        mediaText.contains('#EXT-X-BYTERANGE:')) {
+      throw YtDlpException('HLS con mapa/byterange no soportado');
+    }
+    final segments = parseHlsMediaPlaylist(mediaText, Uri.parse(mediaUrl));
+    if (segments.isEmpty) throw YtDlpException('HLS sin segmentos');
+    final totalDuration = segments.fold<double>(
+      0,
+      (sum, segment) => sum + segment.duration,
+    );
+    final outputPath = p.join(outputDir, '$videoId.aac');
+    final partialPath = '$outputPath.part';
+    final doneCompleter = Completer<String>();
+    final partialCompleter = Completer<String>();
+    var cancelled = false;
+    final started = DateTime.now();
+
+    unawaited(() async {
+      IOSink? sink;
+      try {
+        final out = File(partialPath).openWrite();
+        sink = out;
+        final inFlight =
+            <int, Future<({List<int>? bytes, Object? error})>>{};
+        var nextStart = 0;
+        var nextWrite = 0;
+        var bytesWritten = 0;
+        var durationWritten = 0.0;
+        const workers = 4;
+
+        Future<({List<int>? bytes, Object? error})> fetch(int index) async {
+          try {
+            final bytes = await _httpGetBytes(
+              segments[index].url,
+              userAgent: userAgent,
+            );
+            return (bytes: bytes, error: null);
+          } catch (e) {
+            return (bytes: null, error: e);
+          }
+        }
+
+        while (nextWrite < segments.length) {
+          while (nextStart < segments.length && inFlight.length < workers) {
+            final index = nextStart++;
+            inFlight[index] = fetch(index);
+          }
+          final result = await inFlight.remove(nextWrite)!;
+          if (cancelled) {
+            await out.close();
+            sink = null;
+            return;
+          }
+          if (result.error != null || result.bytes == null) {
+            throw YtDlpException(
+              'HLS segmento ${nextWrite + 1}: ${result.error}',
+            );
+          }
+          final payload = stripHlsId3(result.bytes!);
+          if (payload.isEmpty) {
+            throw YtDlpException('HLS segmento ${nextWrite + 1} vacío');
+          }
+          out.add(payload);
+          await out.flush();
+          bytesWritten += payload.length;
+          durationWritten += segments[nextWrite].duration;
+          nextWrite++;
+          final frac = totalDuration > 0
+              ? durationWritten / totalDuration
+              : nextWrite / segments.length;
+          onProgress?.call(frac.clamp(0.0, 1.0));
+          if (!partialCompleter.isCompleted && bytesWritten >= 32 * 1024) {
+            final elapsedMs = DateTime.now().difference(started).inMilliseconds;
+            _ytLog(
+              'hls id=$videoId PARTIAL +${elapsedMs}ms (${bytesWritten}B)',
+            );
+            partialCompleter.complete(partialPath);
+          }
+        }
+        await out.close();
+        sink = null;
+        File(partialPath).renameSync(outputPath);
+        if (!doneCompleter.isCompleted) doneCompleter.complete(outputPath);
+        if (!partialCompleter.isCompleted) {
+          partialCompleter.complete(outputPath);
+        }
+        _ytLog('hls id=$videoId done ${bytesWritten}B -> $outputPath');
+      } catch (e) {
+        _ytLog('hls id=$videoId ERROR: $e');
+        try {
+          await sink?.close();
+        } catch (_) {}
+        try {
+          if (File(partialPath).existsSync()) File(partialPath).deleteSync();
+        } catch (_) {}
+        final msg = e is YtDlpException ? e.message : '$e';
+        if (!doneCompleter.isCompleted) {
+          doneCompleter.completeError(YtDlpException(msg));
+        }
+        if (!partialCompleter.isCompleted) {
+          partialCompleter.completeError(YtDlpException(msg));
+        }
+      }
+    }());
+
+    return StreamingDownload(
+      playablePath: partialCompleter.future,
+      finalPath: doneCompleter.future,
+      cancel: () {
+        cancelled = true;
+        try {
+          File(partialPath).deleteSync();
+        } catch (_) {}
+      },
+    );
+  }
+
   // ── Resolved-URL cache (Android first-play fast path) ──────────────────
   // A googlevideo muxed URL stays valid for ~6h. Caching them turns the
   // FIRST play of an already-searched track into a pure HTTP download
@@ -937,9 +1270,9 @@ class YtDlpService {
   // not pay extraction again today).
   static const Duration _resolvedUrlTtl = Duration(hours: 5);
 
-  // videoId -> (url, resolvedAt, muxed). STATIC: SearchService, PlayerService
+  // videoId -> (url, resolvedAt, extension). STATIC: SearchService, PlayerService
   // y los presets comparten la misma caché entre instancias.
-  static final Map<String, (String, DateTime, bool)> _resolvedUrls = {};
+  static final Map<String, (String, DateTime, String)> _resolvedUrls = {};
 
   static File? _urlCacheFile;
   static bool _urlCacheLoaded = false;
@@ -969,7 +1302,12 @@ class YtDlpService {
         final url = v['url'] as String?;
         if (at == null || url == null) return;
         if (now.difference(at) > _resolvedUrlTtl) return;
-        _resolvedUrls[id] = (url, at, true);
+        final ext = v['ext'] as String?;
+        _resolvedUrls[id] = (
+          url,
+          at,
+          ext == null || ext.isEmpty ? 'webm' : ext,
+        );
       });
       _ytLog('urlcache loaded: ${_resolvedUrls.length} entradas');
     } catch (_) {}
@@ -989,7 +1327,11 @@ class YtDlpService {
         final map = {
           for (final e in _resolvedUrls.entries)
             if (now.difference(e.value.$2) <= _resolvedUrlTtl)
-              e.key: {'url': e.value.$1, 'at': e.value.$2.toIso8601String()},
+              e.key: {
+                'url': e.value.$1,
+                'at': e.value.$2.toIso8601String(),
+                'ext': e.value.$3,
+              },
         };
         await f.writeAsString(jsonEncode(map), flush: true);
       } catch (_) {}
@@ -1003,18 +1345,25 @@ class YtDlpService {
   // mid-batch JOINS it instead of booting another python (~9s saved).
   static final Map<String, Completer<String?>> _presolveWaiters = {};
 
-  static String? _cachedResolvedUrl(String videoId) {
+  static (String, String)? _cachedResolved(String videoId) {
     final e = _resolvedUrls[videoId];
     if (e == null) return null;
     if (DateTime.now().difference(e.$2) > _resolvedUrlTtl) {
       _resolvedUrls.remove(videoId);
       return null;
     }
-    return e.$1;
+    return (e.$1, e.$3);
   }
 
-  static void _cacheResolvedUrl(String videoId, String url) {
-    _resolvedUrls[videoId] = (url, DateTime.now(), true);
+  static String? _cachedResolvedUrl(String videoId) =>
+      _cachedResolved(videoId)?.$1;
+
+  static void _cacheResolvedUrl(
+    String videoId,
+    String url, {
+    String extension = 'webm',
+  }) {
+    _resolvedUrls[videoId] = (url, DateTime.now(), extension);
     _scheduleUrlCacheFlush();
   }
 
@@ -1051,7 +1400,8 @@ class YtDlpService {
       await Future.wait([
         for (final id in pending)
           () async {
-            final u = await _innertubeMuxedValidatedUrl(id);
+            final c = await _resolveInnertubeAudio(id);
+            final u = c?.url;
             if (u != null) {
               ok++;
               done(id, u);
@@ -1093,7 +1443,6 @@ class YtDlpService {
           final n = lines.length < pending.length
               ? lines.length
               : pending.length;
-          final now = DateTime.now();
           for (var i = 0; i < n; i++) {
             if (_cachedResolvedUrl(pending[i]) != null) continue;
             _cacheResolvedUrl(pending[i], lines[i]);
