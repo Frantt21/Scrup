@@ -360,6 +360,38 @@ class AppDatabase extends _$AppDatabase {
     await (delete(paletteCache)..where((r) => r.id.equals(url))).go();
   }
 
+  Future<List<SyncPalette>> exportPalettesForSync() async {
+    final rows = await select(paletteCache).get();
+    return [
+      for (final row in rows)
+        if (row.id != '\x02cache_version')
+          SyncPalette(
+            key: row.id,
+            c1: row.c1,
+            c2: row.c2,
+            c3: row.c3,
+            usedAt: row.usedAt.toUtc(),
+          ),
+    ];
+  }
+
+  Future<void> applySyncedPalettes(List<SyncPalette> syncedPalettes) async {
+    await transaction(() async {
+      for (final palette in syncedPalettes) {
+        if (palette.key.isEmpty || palette.isMetadata) continue;
+        await into(paletteCache).insertOnConflictUpdate(
+          PaletteCacheCompanion.insert(
+            id: palette.key,
+            c1: palette.c1,
+            c2: Value(palette.c2),
+            c3: Value(palette.c3),
+            usedAt: Value(palette.usedAt),
+          ),
+        );
+      }
+    });
+  }
+
   /// URLs de artwork distintas de una playlist (para recalcular paletas).
   Future<List<String>> distinctPlaylistArtworks(int playlistId) async {
     final query = selectOnly(

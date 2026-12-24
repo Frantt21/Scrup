@@ -7,6 +7,7 @@ import 'package:path_provider/path_provider.dart';
 
 import '../core/track.dart';
 import '../data/database.dart';
+import 'sync_merge.dart';
 
 /// In-memory + SQLite cache for artwork palette colors.
 /// In-memory map is authoritative for reads (O(1) sync).
@@ -18,7 +19,7 @@ class PaletteCacheStore {
   /// colores extraídos viven solo en RAM durante la sesión.
   final AppDatabase? _db;
 
-  static const int _maxEntries = 1500;
+  static const int maxEntries = 1500;
 
   // v5: canonical per-artwork keys (one palette per cover, no per-variant
   // duplicates) + chroma-based accent selection.
@@ -59,7 +60,7 @@ class PaletteCacheStore {
         final saved = versionRow.firstWhere((r) => r.id == _versionKey);
         if (saved.c1 != _cacheVersion) {
           await db.customStatement('DELETE FROM palette_cache');
-            await db.upsertPalette(_versionKey, [_cacheVersion]);
+          await db.upsertPalette(_versionKey, [_cacheVersion]);
         }
       } else {
         await db.customStatement('DELETE FROM palette_cache');
@@ -116,8 +117,8 @@ class PaletteCacheStore {
   }
 
   Color? get(String url) {
-    final argb = _colors[_canonKey(_accentSuffix, url)] ??
-        _colors['$_accentSuffix$url'];
+    final argb =
+        _colors[_canonKey(_accentSuffix, url)] ?? _colors['$_accentSuffix$url'];
     if (argb is! int) {
       return null;
     }
@@ -125,8 +126,8 @@ class PaletteCacheStore {
   }
 
   List<Color>? getTrio(String url) {
-    final v = _colors[_canonKey(_trioPrefix, url)] ??
-        _colors['$_trioPrefix$url'];
+    final v =
+        _colors[_canonKey(_trioPrefix, url)] ?? _colors['$_trioPrefix$url'];
     if (v is! List) {
       return null;
     }
@@ -146,6 +147,33 @@ class PaletteCacheStore {
     _colors[key] = [for (final c in trio) c.toARGB32()];
     _failed.remove(url);
     _scheduleSave(key);
+  }
+
+  void importSynced(Iterable<SyncPalette> palettes) {
+    var changed = false;
+    for (final palette in palettes) {
+      if (palette.key.isEmpty ||
+          palette.isMetadata ||
+          _dirty.contains(palette.key)) {
+        continue;
+      }
+      if (palette.c2 == null || palette.c3 == null) {
+        _colors[palette.key] = palette.c1 & 0xFFFFFFFF;
+      } else {
+        _colors[palette.key] = [
+          palette.c1 & 0xFFFFFFFF,
+          palette.c2! & 0xFFFFFFFF,
+          palette.c3! & 0xFFFFFFFF,
+        ];
+      }
+      changed = true;
+    }
+    if (!changed) return;
+    while (_colors.length > maxEntries) {
+      final oldest = _colors.keys.first;
+      _colors.remove(oldest);
+      _dirty.remove(oldest);
+    }
   }
 
   static const String _accentSuffix = '\x01accent:';
@@ -177,7 +205,12 @@ class PaletteCacheStore {
     final db = _db;
     if (db == null) return;
     try {
-      for (final key in [canonTrio, canonAccent, '$_trioPrefix$url', '$_accentSuffix$url']) {
+      for (final key in [
+        canonTrio,
+        canonAccent,
+        '$_trioPrefix$url',
+        '$_accentSuffix$url',
+      ]) {
         await db.deletePalette(key);
       }
     } catch (_) {}
@@ -187,7 +220,7 @@ class PaletteCacheStore {
 
   void _scheduleSave(String url) {
     _dirty.add(url);
-    while (_colors.length > _maxEntries) {
+    while (_colors.length > maxEntries) {
       final oldest = _colors.keys.first;
       _colors.remove(oldest);
       _dirty.remove(oldest);
@@ -226,7 +259,7 @@ class PaletteCacheStore {
         await db.upsertPalette(url, colors);
       }
       _dirty.clear();
-      await db.trimPalettes(_maxEntries);
+      await db.trimPalettes(maxEntries);
     } catch (_) {}
     _saving = false;
     if (_savePending) {

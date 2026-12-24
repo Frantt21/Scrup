@@ -536,6 +536,121 @@ List<Map<String, dynamic>> encodeSyncTracks(List<SyncTrack> tracks) => [
   for (final track in tracks) track.toSnapshotJson(),
 ];
 
+String? encodePaletteSyncKey(String localKey) {
+  if (localKey.startsWith('\x02')) return null;
+  if (localKey.startsWith('\x01accent:')) {
+    return 'accent:${localKey.substring('\x01accent:'.length)}';
+  }
+  if (localKey.startsWith('\x00trio:')) {
+    return 'trio:${localKey.substring('\x00trio:'.length)}';
+  }
+  if (localKey.contains('\x00')) return null;
+  return 'raw:$localKey';
+}
+
+String decodePaletteSyncKey(String syncKey) {
+  if (syncKey.startsWith('accent:')) {
+    return '\x01accent:${syncKey.substring('accent:'.length)}';
+  }
+  if (syncKey.startsWith('trio:')) {
+    return '\x00trio:${syncKey.substring('trio:'.length)}';
+  }
+  if (syncKey.startsWith('raw:')) return syncKey.substring('raw:'.length);
+  return syncKey;
+}
+
+class SyncPalette {
+  SyncPalette({
+    required this.key,
+    required int c1,
+    int? c2,
+    int? c3,
+    required DateTime usedAt,
+  }) : c1 = c1 & 0xFFFFFFFF,
+       c2 = (c2 == null || c3 == null) ? null : c2 & 0xFFFFFFFF,
+       c3 = (c2 == null || c3 == null) ? null : c3 & 0xFFFFFFFF,
+       usedAt = usedAt.toUtc();
+
+  factory SyncPalette.fromJson(Map<String, dynamic> json) {
+    int? parseColor(dynamic raw) {
+      if (raw is num) return raw.toInt();
+      return int.tryParse(raw?.toString() ?? '');
+    }
+
+    final rawKey = (json['artwork_key'] ?? json['key'] ?? '').toString();
+    return SyncPalette(
+      key: decodePaletteSyncKey(rawKey),
+      c1: parseColor(json['c1']) ?? 0,
+      c2: parseColor(json['c2']),
+      c3: parseColor(json['c3']),
+      usedAt:
+          DateTime.tryParse(json['used_at']?.toString() ?? '')?.toUtc() ??
+          DateTime.fromMillisecondsSinceEpoch(0, isUtc: true),
+    );
+  }
+
+  final String key;
+  final int c1;
+  final int? c2;
+  final int? c3;
+  final DateTime usedAt;
+
+  bool get isMetadata => key.startsWith('\x02');
+
+  List<int> get colors => [c1, ?c2, ?c3];
+
+  Map<String, dynamic> toSnapshotJson() => {
+    'artwork_key': encodePaletteSyncKey(key) ?? '',
+    'c1': c1,
+    'c2': c2,
+    'c3': c3,
+    'used_at': usedAt.toUtc().toIso8601String(),
+  };
+}
+
+List<SyncPalette> mergePalettes({
+  required List<SyncPalette> local,
+  required List<SyncPalette> remote,
+  int? limit,
+}) {
+  final byKey = <String, SyncPalette>{};
+  for (final palette in local) {
+    if (palette.key.isEmpty || palette.isMetadata) continue;
+    byKey[palette.key] = palette;
+  }
+  for (final palette in remote) {
+    if (palette.key.isEmpty || palette.isMetadata) continue;
+    final existing = byKey[palette.key];
+    if (existing == null || palette.usedAt.isAfter(existing.usedAt)) {
+      byKey[palette.key] = palette;
+    }
+  }
+  final merged = byKey.values.toList()
+    ..sort((a, b) {
+      final byUsed = b.usedAt.compareTo(a.usedAt);
+      return byUsed != 0 ? byUsed : a.key.compareTo(b.key);
+    });
+  if (limit != null && limit >= 0 && merged.length > limit) {
+    return merged.sublist(0, limit);
+  }
+  return merged;
+}
+
+List<SyncPalette> decodeSyncPalettes(dynamic raw) {
+  if (raw is! List) return const [];
+  final result = <SyncPalette>[];
+  final seen = <String>{};
+  for (final item in raw) {
+    if (item is! Map) continue;
+    final palette = SyncPalette.fromJson(Map<String, dynamic>.from(item));
+    if (palette.key.isEmpty || palette.isMetadata || !seen.add(palette.key)) {
+      continue;
+    }
+    result.add(palette);
+  }
+  return result;
+}
+
 /// Serializa el snapshot de preferencias (solo claves sincronizadas).
 Map<String, dynamic> preferenceSnapshot(Map<String, dynamic> merged) => {
   for (final key in syncedPreferenceDefaults.keys)
@@ -729,9 +844,7 @@ List<SyncListenSession> decodeListenSessions(dynamic raw) {
   final seen = <String>{};
   for (final item in decoded) {
     if (item is! Map) continue;
-    final session = SyncListenSession.fromJson(
-      Map<String, dynamic>.from(item),
-    );
+    final session = SyncListenSession.fromJson(Map<String, dynamic>.from(item));
     if (session.id.isEmpty ||
         session.trackId.isEmpty ||
         session.seconds <= 0 ||

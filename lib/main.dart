@@ -319,16 +319,17 @@ class ScrupApp extends StatelessWidget {
         // Comprueba el repo de GitHub en busca de actualizaciones.
         Provider<UpdateService>(create: (_) => UpdateService()),
         Provider<SettingsStore>(create: (_) => settings),
+        Provider<PaletteCacheStore>(create: (_) => paletteCache),
         ChangeNotifierProvider<AuthService>(create: (_) => authService),
         ChangeNotifierProvider<UserSyncService>(
           create: (context) => UserSyncService(
             auth: context.read<AuthService>(),
             db: context.read<AppDatabase>(),
             settings: context.read<SettingsStore>(),
+            paletteCache: context.read<PaletteCacheStore>(),
           )..start(),
           lazy: false,
         ),
-        Provider<PaletteCacheStore>(create: (_) => paletteCache),
         Provider<ScrupAudioHandler>(create: (_) => audioHandler),
         Provider<PlayerService>(
           create: (context) {

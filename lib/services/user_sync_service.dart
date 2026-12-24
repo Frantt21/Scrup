@@ -7,6 +7,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../data/database.dart';
 import 'auth_service.dart';
+import 'palette_cache_store.dart';
 import 'settings_store.dart';
 import 'sync_merge.dart';
 
@@ -15,6 +16,7 @@ class UserSyncService extends ChangeNotifier with WidgetsBindingObserver {
     required this.auth,
     required this.db,
     required this.settings,
+    this.paletteCache,
   });
 
   static const Duration syncInterval = Duration(minutes: 5);
@@ -23,6 +25,7 @@ class UserSyncService extends ChangeNotifier with WidgetsBindingObserver {
   final AuthService auth;
   final AppDatabase db;
   final SettingsStore settings;
+  final PaletteCacheStore? paletteCache;
 
   Timer? _timer;
   bool _started = false;
@@ -98,6 +101,9 @@ class UserSyncService extends ChangeNotifier with WidgetsBindingObserver {
         dropLegacyRecapSessions: recapTableReady,
       );
       debugPrint('[sync] preferences: ok');
+      debugPrint('[sync] palettes: start');
+      await _syncPalettes(client, uid);
+      debugPrint('[sync] palettes: ok');
       debugPrint('[sync] recap: start');
       await _pushRecap(client, uid);
       debugPrint('[sync] recap: ok');
@@ -289,6 +295,66 @@ class UserSyncService extends ChangeNotifier with WidgetsBindingObserver {
     }
     await db.applySyncedListenSessions(mergedSessions);
     return true;
+  }
+
+  Future<void> _syncPalettes(SupabaseClient client, String uid) async {
+    const pageSize = 500;
+    final remoteRows = <Map<String, dynamic>>[];
+    try {
+      var from = 0;
+      while (true) {
+        final page = await client
+            .from('palette_cache')
+            .select('artwork_key, c1, c2, c3, used_at')
+            .eq('user_id', uid)
+            .order('artwork_key', ascending: true)
+            .range(from, from + pageSize - 1);
+        for (final raw in page) {
+          remoteRows.add(Map<String, dynamic>.from(raw as Map));
+        }
+        if (page.length < pageSize) break;
+        from += page.length;
+      }
+    } on PostgrestException catch (e) {
+      final missingTable =
+          e.code == '42P01' ||
+          e.code == 'PGRST205' ||
+          e.message.toLowerCase().contains('could not find the table');
+      if (!missingTable) rethrow;
+      debugPrint(
+        '[sync] palettes: falta la migración '
+        '20261224000000_palette_cache.sql; se omite por ahora',
+      );
+      return;
+    }
+
+    await paletteCache?.flush();
+    final local = await db.exportPalettesForSync();
+    final remote = decodeSyncPalettes(remoteRows);
+    final merged = mergePalettes(
+      local: local,
+      remote: remote,
+      limit: PaletteCacheStore.maxEntries,
+    );
+    debugPrint(
+      '[sync] palettes: local=${local.length} remote=${remote.length} '
+      'merged=${merged.length}',
+    );
+
+    await db.applySyncedPalettes(merged);
+    paletteCache?.importSynced(merged);
+
+    final payload = [for (final palette in merged) palette.toSnapshotJson()];
+    try {
+      await client.rpc('sync_user_palettes', params: {'p_palettes': payload});
+    } on PostgrestException catch (e) {
+      final missingFunction =
+          e.code == 'PGRST202' ||
+          e.code == '42883' ||
+          e.message.toLowerCase().contains('could not find the function');
+      if (!missingFunction) rethrow;
+      debugPrint('[sync] palettes: falta sync_user_palettes; se omite el push');
+    }
   }
 
   Future<void> _pushRecap(SupabaseClient client, String uid) async {
