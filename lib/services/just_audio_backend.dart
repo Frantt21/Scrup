@@ -7,12 +7,21 @@ import 'package:just_audio/just_audio.dart';
 import 'package:media_kit/media_kit.dart' show AudioDevice;
 
 import 'audio_backend.dart';
+import 'equalizer.dart';
 
 /// Audio backend on just_audio (ExoPlayer/Media3) for Android.
 ///
 /// Unlike media_kit/libmpv, ExoPlayer REUSES the audio pipeline (AudioTrack + decoders) between tracks: `setAudioSource` is cheap and a track change does not tear down or rebuild the demuxer or the output. That is what forawn_mobile does, and that is why its transitions run at 80-90Hz.
 class JustAudioBackend implements AudioBackend {
-  final AudioPlayer _player = AudioPlayer();
+  final AndroidEqualizer _equalizer = AndroidEqualizer();
+  late final AudioPlayer _player = AudioPlayer(
+    audioPipeline: AudioPipeline(androidAudioEffects: [_equalizer]),
+  );
+
+  bool _equalizerEnabled = false;
+  List<double> _equalizerGains = List<double>.of(kEqualizerFlatGains);
+  bool _equalizerReady = false;
+  int _equalizerGeneration = 0;
 
   // ExoPlayer enruta la salida automáticamente (sin selector manual): se
   // exponen los notifiers vacíos para mantener la API de [AudioBackend]; el
@@ -98,6 +107,8 @@ class JustAudioBackend implements AudioBackend {
   Future<void> open(String uri, {bool play = true}) async {
     // setAudioSource NO reproduce por sí solo: el arranque lo hace play().
     await _player.setAudioSource(AudioSource.uri(Uri.parse(uri)));
+    _equalizerReady = true;
+    unawaited(_applyEqualizer());
     if (play) {
       // CRÍTICO: NO esperar `play()`. just_audio publica `playing=true`
       // SÍNCRONAMENTE (antes de sus awaits internos), pero su Future puede
@@ -148,6 +159,36 @@ class JustAudioBackend implements AudioBackend {
   @override
   Future<void> setAudioDevice(AudioDevice device) async {
     // El enrutado de salida en Android es automático (ExoPlayer).
+  }
+
+  @override
+  Future<void> setEqualizer({
+    required bool enabled,
+    required List<double> gains,
+  }) async {
+    _equalizerEnabled = enabled;
+    _equalizerGains = List<double>.of(gains);
+    if (!_equalizerReady) return;
+    await _applyEqualizer();
+  }
+
+  Future<void> _applyEqualizer() async {
+    final generation = ++_equalizerGeneration;
+    final enabled = _equalizerEnabled;
+    final gains = List<double>.of(_equalizerGains);
+    try {
+      final parameters = await _equalizer.parameters;
+      if (generation != _equalizerGeneration) return;
+      await _equalizer.setEnabled(enabled);
+      for (final band in parameters.bands) {
+        final target = equalizerGainAtFrequency(gains, band.centerFrequency)
+            .clamp(parameters.minDecibels, parameters.maxDecibels)
+            .toDouble();
+        await band.setGain(target);
+      }
+    } catch (_) {
+      // Best-effort: el ecualizador nativo puede no estar disponible.
+    }
   }
 
   @override

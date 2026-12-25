@@ -284,6 +284,11 @@ class _QueueBody extends StatelessWidget {
           builder: (context, _) {
             final queue = player.queue.value;
             final index = player.queueIndex.value;
+            final hasCurrent = index >= 0 && index < queue.length;
+            // Las pistas ya reproducidas quedan en la cola real (para poder
+            // retroceder), pero no se muestran: la actual siempre va primero.
+            final startIndex = hasCurrent ? index : 0;
+            final visibleCount = queue.length - startIndex;
             return Material(
               color: Colors.transparent,
               child: Column(
@@ -309,7 +314,7 @@ class _QueueBody extends StatelessWidget {
                                 ),
                               ),
                               Text(
-                                l10n.songCount(queue.length),
+                                l10n.songCount(visibleCount),
                                 style: theme.textTheme.bodySmall?.copyWith(
                                   color: theme.colorScheme.onSurfaceVariant,
                                 ),
@@ -359,16 +364,27 @@ class _QueueBody extends StatelessWidget {
                                                 ),
                                             child: child,
                                           ),
-                                  itemCount: queue.length,
+                                  itemCount: visibleCount,
                                   onReorderItem: (oldIndex, newIndex) {
-                                    player.reorderQueue(oldIndex, newIndex);
+                                    // La pista actual no se mueve y ninguna
+                                    // futura puede colocarse por delante.
+                                    if (hasCurrent && oldIndex == 0) return;
+                                    var target = newIndex;
+                                    if (hasCurrent && target < 1) target = 1;
+                                    player.reorderQueue(
+                                      startIndex + oldIndex,
+                                      startIndex + target,
+                                    );
                                   },
                                   itemBuilder: (context, i) {
-                                    final track = queue[i];
-                                    final isCurrent = i == index;
+                                    final queueIndex = startIndex + i;
+                                    final track = queue[queueIndex];
+                                    final isCurrent = queueIndex == index;
                                     return _QueueTrackRow(
-                                      key: ValueKey('${track.id}_$i'),
-                                      index: i,
+                                      key: ValueKey('${track.id}_$queueIndex'),
+                                      index: queueIndex,
+                                      dragIndex: i,
+                                      canDrag: !(hasCurrent && i == 0),
                                       isCurrent: isCurrent,
                                       isPlaying: playing && isCurrent,
                                       track: track,
@@ -436,6 +452,8 @@ class _EmptyQueue extends StatelessWidget {
 /// ReorderableDragStartListener visible al hover.
 class _QueueTrackRow extends StatefulWidget {
   final int index;
+  final int dragIndex;
+  final bool canDrag;
   final Track track;
   final bool isCurrent;
   final bool isPlaying;
@@ -443,6 +461,8 @@ class _QueueTrackRow extends StatefulWidget {
   const _QueueTrackRow({
     super.key,
     required this.index,
+    required this.dragIndex,
+    required this.canDrag,
     required this.track,
     required this.isCurrent,
     required this.isPlaying,
@@ -517,21 +537,22 @@ class _QueueTrackRowState extends State<_QueueTrackRow> {
                 accentColor: accent,
               ),
             ),
-            ReorderableDragStartListener(
-              index: widget.index,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 4),
-                child: Icon(
-                  Icons.drag_indicator_rounded,
-                  size: 18,
-                  color:
-                      (_hovered ? (accent ?? theme.colorScheme.primary) : theme
-                              .colorScheme
-                              .outlineVariant)
-                          .withValues(alpha: _hovered ? 0.85 : 0.45),
+            if (widget.canDrag)
+              ReorderableDragStartListener(
+                index: widget.dragIndex,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  child: Icon(
+                    Icons.drag_indicator_rounded,
+                    size: 18,
+                    color:
+                        (_hovered
+                                ? (accent ?? theme.colorScheme.primary)
+                                : theme.colorScheme.outlineVariant)
+                            .withValues(alpha: _hovered ? 0.85 : 0.45),
+                  ),
                 ),
               ),
-            ),
           ],
         ),
       ),

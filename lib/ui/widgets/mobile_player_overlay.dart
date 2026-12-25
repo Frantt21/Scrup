@@ -22,9 +22,11 @@ import '../views/lyrics_view.dart';
 import 'context_menu_item.dart';
 import 'cover_image.dart';
 import 'edit_metadata_dialog.dart';
+import 'equalizer_dialog.dart';
 import 'hover_underline_text.dart';
 import 'now_playing_cards.dart';
 import 'scrup_toasts.dart';
+import 'thin_seek_slider.dart';
 
 /// Altura de la TARJETA flotante del mini-player: estado intermedio entre la
 /// píldora colapsada (oculta en el nav) y el player a pantalla completa.
@@ -1464,11 +1466,28 @@ class _MobilePlayerOverlayState extends State<MobilePlayerOverlay>
                           tooltip: 'Cerrar',
                           onPressed: widget.onClose,
                         ),
-                        IconButton(
-                          icon: const Icon(Icons.queue_music_rounded, size: 24),
-                          color: _staticWhiteA(0.9),
-                          tooltip: 'Cola',
-                          onPressed: widget.onOpenQueue,
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            IconButton(
+                              icon: const Icon(
+                                Icons.graphic_eq_rounded,
+                                size: 24,
+                              ),
+                              color: _staticWhiteA(0.9),
+                              tooltip: AppLocalizations.of(context).equalizer,
+                              onPressed: () => showEqualizerDialog(context),
+                            ),
+                            IconButton(
+                              icon: const Icon(
+                                Icons.queue_music_rounded,
+                                size: 24,
+                              ),
+                              color: _staticWhiteA(0.9),
+                              tooltip: 'Cola',
+                              onPressed: widget.onOpenQueue,
+                            ),
+                          ],
                         ),
                       ],
                     ),
@@ -1636,7 +1655,7 @@ class _MobilePlayerOverlayState extends State<MobilePlayerOverlay>
             );
           },
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 2),
         // Barra de progreso (limpia, sin dot) a TODO el ancho del bloque
         // (= ancho del artwork): sus extremos coinciden con los del arte.
         // Los números de duración van DEBAJO, en los extremos de la barra.
@@ -1914,32 +1933,25 @@ class _SeekBarState extends State<_SeekBar> {
         return Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            SliderTheme(
+            ThinSeekSlider(
               // Barra LIMPIA, como en desktop: línea fina sin dot ni
-              // indicador; se arrastra/toca la propia línea.
-              data: SliderTheme.of(context).copyWith(
-                trackHeight: 4,
-                thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 0),
-                overlayShape: const RoundSliderOverlayShape(overlayRadius: 0),
-                showValueIndicator: ShowValueIndicator.never,
-                activeTrackColor: _barColor,
-                inactiveTrackColor: _barColor.withValues(alpha: 0.3),
-              ),
-              child: Slider(
-                value: total <= 0 ? 0 : posMs.clamp(0.0, total),
-                max: total <= 0 ? 1 : total,
-                onChangeStart: (_) => setState(() => _dragging = true),
-                onChanged: (v) => setState(() => _dragValue = v),
-                onChangeEnd: (v) {
-                  widget.onSeek(Duration(milliseconds: v.round()));
-                  setState(() {
-                    _dragging = false;
-                  });
-                },
-              ),
+              // indicador; se arrastra/toca la propia línea. La caja mide 24
+              // px para ampliar la zona táctil manteniendo el centro visual.
+              hitHeight: 24,
+              trackHeight: 4,
+              value: total <= 0 ? 0 : posMs.clamp(0.0, total),
+              max: total <= 0 ? 1 : total,
+              activeColor: _barColor,
+              inactiveColor: _barColor.withValues(alpha: 0.3),
+              onChangeStart: (_) => setState(() => _dragging = true),
+              onChanged: (v) => setState(() => _dragValue = v),
+              onChangeEnd: (v) {
+                widget.onSeek(Duration(milliseconds: v.round()));
+                setState(() {
+                  _dragging = false;
+                });
+              },
             ),
-            // Separación del tiempo respecto a la barra: no queda pegado.
-            const SizedBox(height: 10),
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [

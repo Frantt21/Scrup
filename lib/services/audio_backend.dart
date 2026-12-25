@@ -57,5 +57,12 @@ abstract class AudioBackend {
 
   Future<void> setAudioDevice(AudioDevice device);
 
+  /// Aplica el ecualizador de 10 bandas. Los backends que no lo soportan
+  /// (o los fakes de tests) ignoran la llamada.
+  Future<void> setEqualizer({
+    required bool enabled,
+    required List<double> gains,
+  }) async {}
+
   Future<void> dispose();
 }

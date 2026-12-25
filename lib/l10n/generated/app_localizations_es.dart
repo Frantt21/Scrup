@@ -1201,4 +1201,41 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get fullscreenSpectrumBlocks => '8 barras';
+
+  @override
+  String get equalizer => 'Ecualizador';
+
+  @override
+  String get equalizerEnable => 'Activar ecualizador';
+
+  @override
+  String get equalizerPreset => 'Presets';
+
+  @override
+  String get equalizerPresetFlat => 'Plano';
+
+  @override
+  String get equalizerPresetRock => 'Rock';
+
+  @override
+  String get equalizerPresetPop => 'Pop';
+
+  @override
+  String get equalizerPresetJazz => 'Jazz';
+
+  @override
+  String get equalizerPresetBass => 'Graves';
+
+  @override
+  String get equalizerPresetTreble => 'Agudos';
+
+  @override
+  String get equalizerPresetVocal => 'Voz';
+
+  @override
+  String get equalizerPresetClassical => 'Clásica';
+
+  @override
+  String get equalizerHint =>
+      'Ajusta las 10 bandas entre -12 y +12 dB. El ajuste se guarda automáticamente.';
 }

@@ -549,5 +549,17 @@
   "fullscreenBackdropNowPlaying": "Now Playing",
   "fullscreenSpectrumStyle": "Spectrum effect",
   "fullscreenSpectrumClassic": "Classic",
-  "fullscreenSpectrumBlocks": "8 bars"
+  "fullscreenSpectrumBlocks": "8 bars",
+  "equalizer": "Equalizer",
+  "equalizerEnable": "Enable equalizer",
+  "equalizerPreset": "Presets",
+  "equalizerPresetFlat": "Flat",
+  "equalizerPresetRock": "Rock",
+  "equalizerPresetPop": "Pop",
+  "equalizerPresetJazz": "Jazz",
+  "equalizerPresetBass": "Bass",
+  "equalizerPresetTreble": "Treble",
+  "equalizerPresetVocal": "Vocal",
+  "equalizerPresetClassical": "Classical",
+  "equalizerHint": "Adjust the 10 bands between -12 and +12 dB. Your settings are saved automatically."
 }

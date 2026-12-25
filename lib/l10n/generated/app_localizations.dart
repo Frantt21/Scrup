@@ -2310,6 +2310,78 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'8 barras'**
   String get fullscreenSpectrumBlocks;
+
+  /// No description provided for @equalizer.
+  ///
+  /// In es, this message translates to:
+  /// **'Ecualizador'**
+  String get equalizer;
+
+  /// No description provided for @equalizerEnable.
+  ///
+  /// In es, this message translates to:
+  /// **'Activar ecualizador'**
+  String get equalizerEnable;
+
+  /// No description provided for @equalizerPreset.
+  ///
+  /// In es, this message translates to:
+  /// **'Presets'**
+  String get equalizerPreset;
+
+  /// No description provided for @equalizerPresetFlat.
+  ///
+  /// In es, this message translates to:
+  /// **'Plano'**
+  String get equalizerPresetFlat;
+
+  /// No description provided for @equalizerPresetRock.
+  ///
+  /// In es, this message translates to:
+  /// **'Rock'**
+  String get equalizerPresetRock;
+
+  /// No description provided for @equalizerPresetPop.
+  ///
+  /// In es, this message translates to:
+  /// **'Pop'**
+  String get equalizerPresetPop;
+
+  /// No description provided for @equalizerPresetJazz.
+  ///
+  /// In es, this message translates to:
+  /// **'Jazz'**
+  String get equalizerPresetJazz;
+
+  /// No description provided for @equalizerPresetBass.
+  ///
+  /// In es, this message translates to:
+  /// **'Graves'**
+  String get equalizerPresetBass;
+
+  /// No description provided for @equalizerPresetTreble.
+  ///
+  /// In es, this message translates to:
+  /// **'Agudos'**
+  String get equalizerPresetTreble;
+
+  /// No description provided for @equalizerPresetVocal.
+  ///
+  /// In es, this message translates to:
+  /// **'Voz'**
+  String get equalizerPresetVocal;
+
+  /// No description provided for @equalizerPresetClassical.
+  ///
+  /// In es, this message translates to:
+  /// **'Clásica'**
+  String get equalizerPresetClassical;
+
+  /// No description provided for @equalizerHint.
+  ///
+  /// In es, this message translates to:
+  /// **'Ajusta las 10 bandas entre -12 y +12 dB. El ajuste se guarda automáticamente.'**
+  String get equalizerHint;
 }
 
 class _AppLocalizationsDelegate

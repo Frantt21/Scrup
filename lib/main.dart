@@ -170,6 +170,9 @@ Future<void> main() async {
   try {
     await settings.loadCrossfade();
   } catch (_) {}
+  try {
+    await settings.loadEqualizer();
+  } catch (_) {}
   // Cachea el estilo de header (flat/full-bleed) para lectura SÍNCRONA al
   // abrir playlist/álbum/single: sin flash de estilo al entrar.
   try {
@@ -403,6 +406,7 @@ class ScrupApp extends StatelessWidget {
               onShuffleChanged: (enabled) =>
                   settings.saveShuffleEnabled(enabled),
               onCrossfadeChanged: (seconds) => settings.saveCrossfade(seconds),
+              onEqualizerChanged: (state) => settings.saveEqualizer(state),
               onRadioChanged: (enabled) => settings.saveRadioEnabled(enabled),
               onRepeatChanged: (mode) => settings.saveRepeatMode(mode.name),
               onQueueChanged: (snapshot) async {
@@ -419,6 +423,7 @@ class ScrupApp extends StatelessWidget {
             // Crossfade persistido (0 = desactivado). setCrossfade asigna el
             // valor de forma síncrona; el write-back es el mismo valor.
             unawaited(player.setCrossfade(settings.crossfadeCache));
+            unawaited(player.restoreEqualizer(settings.equalizerCache));
             context.read<ScrupAudioHandler>().attach(
               player,
               db: db,

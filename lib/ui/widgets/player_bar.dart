@@ -20,7 +20,10 @@ import 'edit_metadata_dialog.dart';
 import 'hover_underline_text.dart';
 import 'scrup_toasts.dart';
 import '../../services/artwork_palette_service.dart';
+import '../../services/equalizer.dart';
 import '../../services/palette_cache_store.dart';
+import 'equalizer_dialog.dart';
+import 'thin_seek_slider.dart';
 
 const double kPlayerOverlayInset = 104;
 const double kPlayerClearance = 88;
@@ -430,50 +433,39 @@ class _PlayerBarState extends State<PlayerBar>
                                         ),
                                       ),
                                       Expanded(
-                                        child: SliderTheme(
-                                          data: SliderTheme.of(context).copyWith(
-                                            trackHeight: 3,
-                                            // Sin dot: el pulgar es invisible;
-                                            // se arrastra/toca la línea.
-                                            thumbShape:
-                                                const RoundSliderThumbShape(
-                                                  enabledThumbRadius: 0,
-                                                ),
-                                            overlayShape:
-                                                const RoundSliderOverlayShape(
-                                                  overlayRadius: 0,
-                                                ),
-                                            showValueIndicator:
-                                                ShowValueIndicator.never,
-                                            activeTrackColor: onAccent,
-                                            // Pista restante también en color
-                                            // de contraste (el default del
-                                            // tema no se adapta al acento).
-                                            inactiveTrackColor: onAccent
-                                                .withValues(alpha: 0.30),
-                                            thumbColor: onAccent,
+                                        child: ThinSeekSlider(
+                                          // Sin dot: el pulgar es invisible;
+                                          // se arrastra/toca la línea, con una
+                                          // zona interactiva de 22px de alto.
+                                          hitHeight: 22,
+                                          trackHeight: 3,
+                                          value: shownProgress,
+                                          activeColor: onAccent,
+                                          // Pista restante también en color
+                                          // de contraste (el default del tema
+                                          // no se adapta al acento).
+                                          inactiveColor: onAccent.withValues(
+                                            alpha: 0.30,
                                           ),
-                                          child: Slider(
-                                            value: shownProgress,
-                                            onChanged: hasTrack
-                                                ? (v) => setState(
-                                                    () => _dragValue = v,
-                                                  )
-                                                : null,
-                                            onChangeEnd: hasTrack
-                                                ? (v) {
-                                                    final target = Duration(
-                                                      milliseconds:
-                                                          (v * total.inMilliseconds)
-                                                              .round(),
-                                                    );
-                                                    player.seek(target);
-                                                    setState(
-                                                      () => _dragValue = null,
-                                                    );
-                                                  }
-                                                : null,
-                                          ),
+                                          thumbColor: onAccent,
+                                          onChanged: hasTrack
+                                              ? (v) => setState(
+                                                  () => _dragValue = v,
+                                                )
+                                              : null,
+                                          onChangeEnd: hasTrack
+                                              ? (v) {
+                                                  final target = Duration(
+                                                    milliseconds:
+                                                        (v * total.inMilliseconds)
+                                                            .round(),
+                                                  );
+                                                  player.seek(target);
+                                                  setState(
+                                                    () => _dragValue = null,
+                                                  );
+                                                }
+                                              : null,
                                         ),
                                       ),
                                       SizedBox(
@@ -781,6 +773,20 @@ class _PlayerBarState extends State<PlayerBar>
               color: widget.lyricsOpen ? onAccent : mutedAccent,
               tooltip: l10n.lyrics,
               onPressed: widget.onToggleLyrics,
+            ),
+            ValueListenableBuilder<EqualizerSettings>(
+              valueListenable: player.equalizer,
+              builder: (context, eq, _) => IconButton(
+                icon: const Icon(Icons.graphic_eq_rounded, size: 20),
+                constraints: const BoxConstraints.tightFor(
+                  width: 30,
+                  height: 36,
+                ),
+                padding: EdgeInsets.zero,
+                color: eq.enabled ? onAccent : mutedAccent,
+                tooltip: l10n.equalizer,
+                onPressed: () => showEqualizerDialog(context),
+              ),
             ),
             ValueListenableBuilder<bool>(
               valueListenable: player.radio,

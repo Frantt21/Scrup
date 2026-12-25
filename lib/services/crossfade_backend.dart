@@ -292,6 +292,18 @@ class CrossfadeBackend implements AudioBackend, AudioSpectrumSource {
       _main.setAudioDevice(device);
 
   @override
+  Future<void> setEqualizer({
+    required bool enabled,
+    required List<double> gains,
+  }) async {
+    final snapshot = List<double>.of(gains);
+    await Future.wait([
+      _main.setEqualizer(enabled: enabled, gains: snapshot),
+      _incoming.setEqualizer(enabled: enabled, gains: snapshot),
+    ]);
+  }
+
+  @override
   Future<void> dispose() async {
     _fadeTimer?.cancel();
     for (final s in _mirrorSubs) {

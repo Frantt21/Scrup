@@ -13,6 +13,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/>
     <uses-permission android:name="android.permission.WAKE_LOCK"/>
+    <!-- Ecualizador nativo (AudioEffect) sobre la sesión de audio. -->
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>
     <!-- Instalación de la actualización: lanzar el instalador del sistema con
          el APK descargado. En Android 8+ el usuario debe permitir a Scrup
          "instalar apps desconocidas". -->

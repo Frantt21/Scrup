@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'equalizer.dart';
+
 /// Background style for the desktop fullscreen player.
 enum FullscreenBackdropStyle { liquid, spectrum, nowPlaying }
 
@@ -29,6 +31,8 @@ class SettingsStore {
   static const _fullscreenBackdropStyleKey = 'ui.fullscreen_backdrop_style';
   static const _fullscreenSpectrumStyleKey = 'ui.fullscreen_spectrum_style';
   static const _crossfadeKey = 'player.crossfade_seconds';
+  static const _equalizerEnabledKey = 'player.equalizer_enabled';
+  static const _equalizerGainsKey = 'player.equalizer_gains';
   static const _resumeKey = 'player.resume';
   static const _cacheMaxSizeKey = 'cache.max_size_mb';
   static const lyricsSweepKey = 'lyrics_sweep_enabled';
@@ -56,6 +60,38 @@ class SettingsStore {
     final prefs = await _instance;
     crossfadeCache = (prefs.getDouble(_crossfadeKey) ?? 0).clamp(0.0, 12.0);
     return crossfadeCache;
+  }
+
+  EqualizerSettings equalizerCache = EqualizerSettings.flat;
+
+  Future<void> saveEqualizer(EqualizerSettings settings) async {
+    equalizerCache = EqualizerSettings(
+      enabled: settings.enabled,
+      gains: normalizeEqualizerGains(settings.gains),
+    );
+    final prefs = await _instance;
+    await prefs.setBool(_equalizerEnabledKey, equalizerCache.enabled);
+    await prefs.setString(
+      _equalizerGainsKey,
+      jsonEncode(equalizerCache.gains),
+    );
+  }
+
+  Future<EqualizerSettings> loadEqualizer() async {
+    final prefs = await _instance;
+    final enabled = prefs.getBool(_equalizerEnabledKey) ?? false;
+    var gains = List<double>.of(kEqualizerFlatGains);
+    final raw = prefs.getString(_equalizerGainsKey);
+    if (raw != null && raw.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(raw);
+        if (decoded is List) {
+          gains = normalizeEqualizerGains(decoded.whereType<num>());
+        }
+      } catch (_) {}
+    }
+    equalizerCache = EqualizerSettings(enabled: enabled, gains: gains);
+    return equalizerCache;
   }
 
   SharedPreferences? _prefs;

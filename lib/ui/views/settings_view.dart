@@ -21,6 +21,7 @@ import '../../services/player_service.dart';
 import '../../services/settings_store.dart';
 import '../locale_controller.dart';
 import '../widgets/downloads_dialog.dart';
+import '../widgets/equalizer_dialog.dart';
 import '../widgets/player_bar.dart'
     show kPlayerClearance, mobileScrollClearance;
 import '../widgets/scrup_toasts.dart';
@@ -875,6 +876,31 @@ class _SettingsViewState extends State<SettingsView> {
       title: l10n.player,
       child: Column(
         children: [
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: Icon(
+              Icons.graphic_eq_rounded,
+              color: theme.colorScheme.primary,
+            ),
+            title: Text(
+              l10n.equalizer,
+              style: theme.textTheme.bodyLarge?.copyWith(
+                color: theme.colorScheme.onSurface,
+              ),
+            ),
+            subtitle: Text(
+              l10n.equalizerHint,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+            trailing: Icon(
+              Icons.chevron_right_rounded,
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+            onTap: () => showEqualizerDialog(context),
+          ),
+          const Divider(height: 1),
           // CROSSFADE: interruptor + barra de segundos (0-12, pasos de 1s;
           // el fundido real es continuo aunque el ajuste vaya a enteros).
           SwitchListTile(

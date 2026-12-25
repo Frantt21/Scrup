@@ -10,6 +10,7 @@ import '../core/track.dart';
 import '../core/app_log.dart';
 import 'audio_backend.dart';
 import 'crossfade_backend.dart';
+import 'equalizer.dart';
 
 /// Loop modes (own enum to avoid clash with Flutter's RepeatMode).
 enum LoopMode { off, all, one }
@@ -161,6 +162,8 @@ class PlayerService {
   /// Callback de persistencia del crossfade: llega al SettingsStore desde
   /// main.dart para no acoplar el servicio al almacenamiento.
   final Future<void> Function(double seconds)? onCrossfadeChanged;
+  final Future<void> Function(EqualizerSettings settings)?
+  onEqualizerChanged;
 
   final Future<void> Function(bool enabled)? onShuffleChanged;
   final Future<void> Function(bool enabled)? onRadioChanged;
@@ -210,6 +213,8 @@ class PlayerService {
   final ValueNotifier<bool> radio = ValueNotifier<bool>(true);
   final ValueNotifier<int?> activePlaylistId = ValueNotifier<int?>(null);
   final ValueNotifier<double> volume = ValueNotifier<double>(1.0);
+  final ValueNotifier<EqualizerSettings> equalizer =
+      ValueNotifier<EqualizerSettings>(EqualizerSettings.flat);
   final ValueNotifier<AudioDevice> audioDevice = ValueNotifier<AudioDevice>(
     AudioDevice.auto(),
   );
@@ -237,6 +242,9 @@ class PlayerService {
   // EXPERIMENTO kNoAudioMount: ticker que simula la reproducción (posición
   // avanzando) sin montar el stream de audio.
   Timer? _fakeTimer;
+
+  Timer? _equalizerTimer;
+  EqualizerSettings? _pendingEqualizer;
 
   // Discards stale responses when switching tracks fast.
   int _playToken = 0;
@@ -294,6 +302,7 @@ class PlayerService {
     this.onListenChunk,
     this.onEnriched,
     this.onCrossfadeChanged,
+    this.onEqualizerChanged,
     this.onShuffleChanged,
     this.onRadioChanged,
     this.onRepeatChanged,
@@ -784,6 +793,81 @@ class PlayerService {
   /// Fundido mínimo audible: si al resolver la entrante queda menos que esto,
   /// el crossfade se descarta y manda el cambio normal de pista.
   static const int _minCrossfadeMs = 400;
+
+  /// Aplica un estado de ecualizador ya cargado de disco sin volver a
+  /// persistirlo.
+  Future<void> restoreEqualizer(EqualizerSettings settings) async {
+    _equalizerTimer?.cancel();
+    _equalizerTimer = null;
+    _pendingEqualizer = null;
+    final next = EqualizerSettings(
+      enabled: settings.enabled,
+      gains: normalizeEqualizerGains(settings.gains),
+    );
+    equalizer.value = next;
+    try {
+      await _player.setEqualizer(enabled: next.enabled, gains: next.gains);
+    } catch (_) {}
+  }
+
+  Future<void> setEqualizerEnabled(bool enabled) async {
+    final current = equalizer.value;
+    if (current.enabled == enabled) return;
+    _emitEqualizer(current.copyWith(enabled: enabled), immediate: true);
+  }
+
+  Future<void> setEqualizerBandGain(int index, double gain) async {
+    if (index < 0 || index >= kEqualizerBandCount) return;
+    final current = equalizer.value;
+    final gains = List<double>.of(current.gains);
+    gains[index] = gain.clamp(kEqualizerMinGain, kEqualizerMaxGain);
+    _emitEqualizer(
+      EqualizerSettings(enabled: current.enabled, gains: gains),
+    );
+  }
+
+  Future<void> setEqualizerPreset(EqualizerPreset preset) async {
+    _emitEqualizer(
+      EqualizerSettings(
+        enabled: true,
+        gains: List<double>.of(preset.gains),
+      ),
+      immediate: true,
+    );
+  }
+
+  void _emitEqualizer(EqualizerSettings settings, {bool immediate = false}) {
+    equalizer.value = settings;
+    _pendingEqualizer = settings;
+    _equalizerTimer?.cancel();
+    if (immediate) {
+      final pending = _pendingEqualizer!;
+      _pendingEqualizer = null;
+      unawaited(_applyEqualizerSettings(pending));
+    } else {
+      _equalizerTimer = Timer(const Duration(milliseconds: 70), () {
+        final pending = _pendingEqualizer;
+        _pendingEqualizer = null;
+        _equalizerTimer = null;
+        if (pending != null) unawaited(_applyEqualizerSettings(pending));
+      });
+    }
+  }
+
+  Future<void> _applyEqualizerSettings(EqualizerSettings settings) async {
+    try {
+      await _player.setEqualizer(
+        enabled: settings.enabled,
+        gains: settings.gains,
+      );
+    } catch (_) {}
+    final cb = onEqualizerChanged;
+    if (cb != null) {
+      try {
+        await cb(settings);
+      } catch (_) {}
+    }
+  }
 
   /// Configura el crossfade (llamado por Settings vía main.dart).
   Future<void> setCrossfade(double seconds) async {
@@ -1331,6 +1415,18 @@ class PlayerService {
 
   Future<void> dispose() async {
     _listenTracker.dispose();
+    _equalizerTimer?.cancel();
+    _equalizerTimer = null;
+    final pendingEqualizer = _pendingEqualizer;
+    _pendingEqualizer = null;
+    if (pendingEqualizer != null) {
+      final cb = onEqualizerChanged;
+      if (cb != null) {
+        try {
+          await cb(pendingEqualizer);
+        } catch (_) {}
+      }
+    }
     _fakeTimer?.cancel();
     _fakeTimer = null;
     _crossfadeStartTimer?.cancel();
@@ -1355,6 +1451,7 @@ class PlayerService {
     radio.dispose();
     activePlaylistId.dispose();
     volume.dispose();
+    equalizer.dispose();
     audioDevice.dispose();
     audioDevices.dispose();
     queue.dispose();

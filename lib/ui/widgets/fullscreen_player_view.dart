@@ -19,6 +19,8 @@ import '../../services/palette_cache_store.dart';
 import '../../services/player_service.dart';
 import '../../services/settings_store.dart';
 import '../theme_controller.dart';
+import 'equalizer_dialog.dart';
+import 'thin_seek_slider.dart';
 
 /// Fullscreen mode: the player IS the app. Entrada/salida animada con tres zonas: arte + controles, letras, cabecera.
 class FullscreenPlayerView extends StatefulWidget {
@@ -416,6 +418,12 @@ class _FullscreenPlayerViewState extends State<FullscreenPlayerView>
                             ),
                             const SizedBox(width: 8),
                           ],
+                          IconButton(
+                            icon: const Icon(Icons.graphic_eq_rounded, size: 22),
+                            color: theme.colorScheme.onSurfaceVariant,
+                            tooltip: AppLocalizations.of(context).equalizer,
+                            onPressed: () => showEqualizerDialog(context),
+                          ),
                           IconButton(
                             icon: const Icon(Icons.close_rounded, size: 24),
                             color: theme.colorScheme.onSurfaceVariant,
@@ -2113,7 +2121,7 @@ class _TransportControlsState extends State<_TransportControls> {
             );
           },
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 8),
         Row(
           children: [
             Text(
@@ -2125,29 +2133,22 @@ class _TransportControlsState extends State<_TransportControls> {
             ),
             const SizedBox(width: 14),
             Expanded(
-              child: SliderTheme(
-                // MISMA barra que el player bar: línea fina sin pulgar.
-                data: SliderTheme.of(context).copyWith(
-                  trackHeight: 3,
-                  thumbShape: const RoundSliderThumbShape(
-                    enabledThumbRadius: 0,
-                  ),
-                  overlayShape: const RoundSliderOverlayShape(overlayRadius: 0),
-                  showValueIndicator: ShowValueIndicator.never,
-                  activeTrackColor: accent,
-                ),
-                child: Slider(
-                  value: shown,
-                  onChanged: _total.inMilliseconds > 0
-                      ? (v) => setState(() => _dragValue = v)
-                      : null,
-                  onChangeEnd: _total.inMilliseconds > 0
-                      ? (v) {
-                          player.seek(_total * v);
-                          setState(() => _dragValue = null);
-                        }
-                      : null,
-                ),
+              child: ThinSeekSlider(
+                // MISMA barra que el player bar: línea fina sin pulgar, con
+                // zona interactiva más alta que la línea pintada.
+                hitHeight: 24,
+                trackHeight: 3,
+                value: shown,
+                activeColor: accent,
+                onChanged: _total.inMilliseconds > 0
+                    ? (v) => setState(() => _dragValue = v)
+                    : null,
+                onChangeEnd: _total.inMilliseconds > 0
+                    ? (v) {
+                        player.seek(_total * v);
+                        setState(() => _dragValue = null);
+                      }
+                    : null,
               ),
             ),
             const SizedBox(width: 14),

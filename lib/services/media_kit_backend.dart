@@ -5,6 +5,7 @@ import 'package:media_kit/media_kit.dart';
 
 import 'audio_backend.dart';
 import 'audio_spectrum.dart';
+import 'equalizer.dart';
 
 /// Audio backend on media_kit (libmpv): used on desktop/flatpak. It is the original implementation extracted from [PlayerService]; the queue/accent/UI logic does not change.
 class MediaKitBackend implements AudioBackend, AudioSpectrumSource {
@@ -24,6 +25,8 @@ class MediaKitBackend implements AudioBackend, AudioSpectrumSource {
   Duration _position = Duration.zero;
   bool _playingState = false;
   bool _spectrumWanted = false;
+  bool _equalizerEnabled = false;
+  List<double> _equalizerGains = List<double>.of(kEqualizerFlatGains);
   late final FfmpegSpectrumDecoder _decoder = FfmpegSpectrumDecoder(
     onBands: (bands) {
       if (!_spectrumCtrl.isClosed && _spectrumWanted) {
@@ -183,6 +186,26 @@ class MediaKitBackend implements AudioBackend, AudioSpectrumSource {
   @override
   Future<void> setAudioDevice(AudioDevice device) {
     return _player.setAudioDevice(device);
+  }
+
+  @override
+  Future<void> setEqualizer({
+    required bool enabled,
+    required List<double> gains,
+  }) async {
+    _equalizerEnabled = enabled;
+    _equalizerGains = List<double>.of(gains);
+    await _applyEqualizer();
+  }
+
+  Future<void> _applyEqualizer() async {
+    final filter = _equalizerEnabled
+        ? buildMpvEqualizerFilter(_equalizerGains)
+        : '';
+    try {
+      final native = _player.platform as dynamic;
+      await native.setProperty('af', filter);
+    } catch (_) {}
   }
 
   @override
