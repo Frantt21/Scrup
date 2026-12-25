@@ -1172,15 +1172,27 @@ class AppLocalizationsEn extends AppLocalizations {
       'Tints the playlist detail background with the cover color. Turn off for a black background while keeping accent buttons.';
 
   @override
-  String get fullscreenBackdrop => 'Fullscreen backdrop';
+  String get fullscreenBackdrop => 'Fullscreen style';
 
   @override
   String get fullscreenBackdropHint =>
-      'Background style for the fullscreen player.';
+      'Choose the visual style for the fullscreen player.';
 
   @override
   String get fullscreenBackdropLiquid => 'Liquid';
 
   @override
   String get fullscreenBackdropSpectrum => 'Spectrum';
+
+  @override
+  String get fullscreenBackdropNowPlaying => 'Now Playing';
+
+  @override
+  String get fullscreenSpectrumStyle => 'Spectrum effect';
+
+  @override
+  String get fullscreenSpectrumClassic => 'Classic';
+
+  @override
+  String get fullscreenSpectrumBlocks => '8 bars';
 }

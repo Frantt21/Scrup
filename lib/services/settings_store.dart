@@ -4,7 +4,10 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// Background style for the desktop fullscreen player.
-enum FullscreenBackdropStyle { liquid, spectrum }
+enum FullscreenBackdropStyle { liquid, spectrum, nowPlaying }
+
+/// Variante visual del fondo de espectro del fullscreen.
+enum FullscreenSpectrumStyle { classic, blocks }
 
 /// Persists user preferences across sessions via SharedPreferences.
 class SettingsStore {
@@ -24,6 +27,7 @@ class SettingsStore {
   static const _activePlaylistIdKey = 'player.active_playlist_id';
   static const _flatPlaylistHeaderKey = 'ui.flat_playlist_header';
   static const _fullscreenBackdropStyleKey = 'ui.fullscreen_backdrop_style';
+  static const _fullscreenSpectrumStyleKey = 'ui.fullscreen_spectrum_style';
   static const _crossfadeKey = 'player.crossfade_seconds';
   static const _resumeKey = 'player.resume';
   static const _cacheMaxSizeKey = 'cache.max_size_mb';
@@ -35,6 +39,8 @@ class SettingsStore {
   final ValueNotifier<bool> lyricsSweepEnabled = ValueNotifier(false);
   final ValueNotifier<FullscreenBackdropStyle> fullscreenBackdropStyle =
       ValueNotifier(FullscreenBackdropStyle.liquid);
+  final ValueNotifier<FullscreenSpectrumStyle> fullscreenSpectrumStyle =
+      ValueNotifier(FullscreenSpectrumStyle.classic);
 
   /// Segundos de crossfade persistidos (0 = off). El slider de ajustes
   /// lee/escribe a través de este valor; el PlayerService lo consume.
@@ -375,6 +381,23 @@ class SettingsStore {
         FullscreenBackdropStyle.values.asNameMap()[saved] ??
         FullscreenBackdropStyle.liquid;
     fullscreenBackdropStyle.value = value;
+    return value;
+  }
+
+  /// Variante visual del espectro (clásico de 84 bandas u 8 barras).
+  Future<void> setFullscreenSpectrumStyle(FullscreenSpectrumStyle style) async {
+    fullscreenSpectrumStyle.value = style;
+    final prefs = await _instance;
+    await prefs.setString(_fullscreenSpectrumStyleKey, style.name);
+  }
+
+  Future<FullscreenSpectrumStyle> loadFullscreenSpectrumStyle() async {
+    final prefs = await _instance;
+    final saved = prefs.getString(_fullscreenSpectrumStyleKey);
+    final value =
+        FullscreenSpectrumStyle.values.asNameMap()[saved] ??
+        FullscreenSpectrumStyle.classic;
+    fullscreenSpectrumStyle.value = value;
     return value;
   }
 

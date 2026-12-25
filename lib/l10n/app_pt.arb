@@ -331,8 +331,12 @@
   "accountNotSignedIn": "Nenhuma sessão iniciada.",
   "playlistAccentBackground": "Fundo com cor de destaque",
   "playlistAccentBackgroundHint": "Colore o fundo do detalhe com a cor da capa. Desative para usar fundo preto e manter os botões com destaque.",
-  "fullscreenBackdrop": "Fundo em tela cheia",
-  "fullscreenBackdropHint": "Estilo do fundo do reprodutor em tela cheia.",
+  "fullscreenBackdrop": "Estilo em tela cheia",
+  "fullscreenBackdropHint": "Escolha o estilo visual do reprodutor em tela cheia.",
   "fullscreenBackdropLiquid": "Líquido",
-  "fullscreenBackdropSpectrum": "Espectro"
+  "fullscreenBackdropSpectrum": "Espectro",
+  "fullscreenBackdropNowPlaying": "Now Playing",
+  "fullscreenSpectrumStyle": "Efeito do espectro",
+  "fullscreenSpectrumClassic": "Clássico",
+  "fullscreenSpectrumBlocks": "8 barras"
 }

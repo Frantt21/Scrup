@@ -1158,14 +1158,26 @@ class AppLocalizationsJa extends AppLocalizations {
       'プレイリスト詳細の背景をジャケットの色で着色します。オフにすると背景が黒くなり、ボタンのアクセント色は維持されます。';
 
   @override
-  String get fullscreenBackdrop => 'フルスクリーン背景';
+  String get fullscreenBackdrop => 'フルスクリーンスタイル';
 
   @override
-  String get fullscreenBackdropHint => 'フルスクリーンプレイヤーの背景スタイル。';
+  String get fullscreenBackdropHint => 'フルスクリーンプレーヤーの表示スタイルを選択します。';
 
   @override
   String get fullscreenBackdropLiquid => 'リキッド';
 
   @override
   String get fullscreenBackdropSpectrum => 'スペクトラム';
+
+  @override
+  String get fullscreenBackdropNowPlaying => 'Now Playing';
+
+  @override
+  String get fullscreenSpectrumStyle => 'スペクトラム効果';
+
+  @override
+  String get fullscreenSpectrumClassic => 'クラシック';
+
+  @override
+  String get fullscreenSpectrumBlocks => '8バー';
 }

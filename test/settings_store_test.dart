@@ -77,6 +77,31 @@ void main() {
     expect(await store.loadRepeatMode(), 'off');
   });
 
+  test('guarda y restaura la variante del espectro', () async {
+    final store = SettingsStore();
+    expect(
+      store.fullscreenSpectrumStyle.value,
+      FullscreenSpectrumStyle.classic,
+    );
+    expect(
+      await store.loadFullscreenSpectrumStyle(),
+      FullscreenSpectrumStyle.classic,
+    );
+
+    await store.setFullscreenSpectrumStyle(FullscreenSpectrumStyle.blocks);
+    expect(store.fullscreenSpectrumStyle.value, FullscreenSpectrumStyle.blocks);
+
+    final restored = SettingsStore();
+    expect(
+      await restored.loadFullscreenSpectrumStyle(),
+      FullscreenSpectrumStyle.blocks,
+    );
+    expect(
+      restored.fullscreenSpectrumStyle.value,
+      FullscreenSpectrumStyle.blocks,
+    );
+  });
+
   test('guarda y restaura la cola (orden, índice y playlist activa)', () async {
     final store = SettingsStore();
     expect(await store.loadQueue(), isNull);

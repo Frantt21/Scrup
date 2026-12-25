@@ -331,8 +331,12 @@
   "accountNotSignedIn": "Нет активного аккаунта.",
   "playlistAccentBackground": "Акцентный фон",
   "playlistAccentBackgroundHint": "Окрашивает фон плейлиста в цвет обложки. Отключите, чтобы фон стал чёрным, а акцентные кнопки сохранились.",
-  "fullscreenBackdrop": "Фон полноэкранного режима",
-  "fullscreenBackdropHint": "Стиль фона полноэкранного плеера.",
+  "fullscreenBackdrop": "Стиль полноэкранного режима",
+  "fullscreenBackdropHint": "Выберите визуальный стиль полноэкранного плеера.",
   "fullscreenBackdropLiquid": "Жидкий",
-  "fullscreenBackdropSpectrum": "Спектр"
+  "fullscreenBackdropSpectrum": "Спектр",
+  "fullscreenBackdropNowPlaying": "Now Playing",
+  "fullscreenSpectrumStyle": "Эффект спектра",
+  "fullscreenSpectrumClassic": "Классический",
+  "fullscreenSpectrumBlocks": "8 полос"
 }

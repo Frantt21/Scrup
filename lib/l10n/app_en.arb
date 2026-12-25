@@ -542,8 +542,12 @@
   "accountNotSignedIn": "No account is signed in.",
   "playlistAccentBackground": "Accent background",
   "playlistAccentBackgroundHint": "Tints the playlist detail background with the cover color. Turn off for a black background while keeping accent buttons.",
-  "fullscreenBackdrop": "Fullscreen backdrop",
-  "fullscreenBackdropHint": "Background style for the fullscreen player.",
+  "fullscreenBackdrop": "Fullscreen style",
+  "fullscreenBackdropHint": "Choose the visual style for the fullscreen player.",
   "fullscreenBackdropLiquid": "Liquid",
-  "fullscreenBackdropSpectrum": "Spectrum"
+  "fullscreenBackdropSpectrum": "Spectrum",
+  "fullscreenBackdropNowPlaying": "Now Playing",
+  "fullscreenSpectrumStyle": "Spectrum effect",
+  "fullscreenSpectrumClassic": "Classic",
+  "fullscreenSpectrumBlocks": "8 bars"
 }

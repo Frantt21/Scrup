@@ -550,8 +550,12 @@
   "accountNotSignedIn": "No hay ninguna sesión iniciada.",
   "playlistAccentBackground": "Fondo con acento",
   "playlistAccentBackgroundHint": "Tiñe el fondo del detalle con el color de la portada. Desactívalo para dejar el fondo negro y mantener los botones con acento.",
-  "fullscreenBackdrop": "Fondo en pantalla completa",
-  "fullscreenBackdropHint": "Estilo del fondo del reproductor en pantalla completa.",
+  "fullscreenBackdrop": "Estilo en pantalla completa",
+  "fullscreenBackdropHint": "Elige el estilo visual del reproductor en pantalla completa.",
   "fullscreenBackdropLiquid": "Líquido",
-  "fullscreenBackdropSpectrum": "Espectro"
+  "fullscreenBackdropSpectrum": "Espectro",
+  "fullscreenBackdropNowPlaying": "Now Playing",
+  "fullscreenSpectrumStyle": "Efecto del espectro",
+  "fullscreenSpectrumClassic": "Clásico",
+  "fullscreenSpectrumBlocks": "8 barras"
 }

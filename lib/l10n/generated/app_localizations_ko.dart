@@ -1158,14 +1158,26 @@ class AppLocalizationsKo extends AppLocalizations {
       '재생목록 상세 배경을 커버 색상으로 물들입니다. 끄면 배경은 검게 유지되고 버튼 강조색은 그대로 유지됩니다.';
 
   @override
-  String get fullscreenBackdrop => '전체 화면 배경';
+  String get fullscreenBackdrop => '전체 화면 스타일';
 
   @override
-  String get fullscreenBackdropHint => '전체 화면 플레이어의 배경 스타일입니다.';
+  String get fullscreenBackdropHint => '전체 화면 플레이어의 시각적 스타일을 선택합니다.';
 
   @override
   String get fullscreenBackdropLiquid => '리퀴드';
 
   @override
   String get fullscreenBackdropSpectrum => '스펙트럼';
+
+  @override
+  String get fullscreenBackdropNowPlaying => 'Now Playing';
+
+  @override
+  String get fullscreenSpectrumStyle => '스펙트럼 효과';
+
+  @override
+  String get fullscreenSpectrumClassic => '클래식';
+
+  @override
+  String get fullscreenSpectrumBlocks => '8개 막대';
 }

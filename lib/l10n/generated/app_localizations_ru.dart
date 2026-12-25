@@ -1182,14 +1182,27 @@ class AppLocalizationsRu extends AppLocalizations {
       'Окрашивает фон плейлиста в цвет обложки. Отключите, чтобы фон стал чёрным, а акцентные кнопки сохранились.';
 
   @override
-  String get fullscreenBackdrop => 'Фон полноэкранного режима';
+  String get fullscreenBackdrop => 'Стиль полноэкранного режима';
 
   @override
-  String get fullscreenBackdropHint => 'Стиль фона полноэкранного плеера.';
+  String get fullscreenBackdropHint =>
+      'Выберите визуальный стиль полноэкранного плеера.';
 
   @override
   String get fullscreenBackdropLiquid => 'Жидкий';
 
   @override
   String get fullscreenBackdropSpectrum => 'Спектр';
+
+  @override
+  String get fullscreenBackdropNowPlaying => 'Now Playing';
+
+  @override
+  String get fullscreenSpectrumStyle => 'Эффект спектра';
+
+  @override
+  String get fullscreenSpectrumClassic => 'Классический';
+
+  @override
+  String get fullscreenSpectrumBlocks => '8 полос';
 }

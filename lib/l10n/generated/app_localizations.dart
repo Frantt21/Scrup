@@ -2266,13 +2266,13 @@ abstract class AppLocalizations {
   /// No description provided for @fullscreenBackdrop.
   ///
   /// In es, this message translates to:
-  /// **'Fondo en pantalla completa'**
+  /// **'Estilo en pantalla completa'**
   String get fullscreenBackdrop;
 
   /// No description provided for @fullscreenBackdropHint.
   ///
   /// In es, this message translates to:
-  /// **'Estilo del fondo del reproductor en pantalla completa.'**
+  /// **'Elige el estilo visual del reproductor en pantalla completa.'**
   String get fullscreenBackdropHint;
 
   /// No description provided for @fullscreenBackdropLiquid.
@@ -2286,6 +2286,30 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'Espectro'**
   String get fullscreenBackdropSpectrum;
+
+  /// No description provided for @fullscreenBackdropNowPlaying.
+  ///
+  /// In es, this message translates to:
+  /// **'Now Playing'**
+  String get fullscreenBackdropNowPlaying;
+
+  /// No description provided for @fullscreenSpectrumStyle.
+  ///
+  /// In es, this message translates to:
+  /// **'Efecto del espectro'**
+  String get fullscreenSpectrumStyle;
+
+  /// No description provided for @fullscreenSpectrumClassic.
+  ///
+  /// In es, this message translates to:
+  /// **'Clásico'**
+  String get fullscreenSpectrumClassic;
+
+  /// No description provided for @fullscreenSpectrumBlocks.
+  ///
+  /// In es, this message translates to:
+  /// **'8 barras'**
+  String get fullscreenSpectrumBlocks;
 }
 
 class _AppLocalizationsDelegate

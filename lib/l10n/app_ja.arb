@@ -331,8 +331,12 @@
   "accountNotSignedIn": "ログインしているアカウントはありません。",
   "playlistAccentBackground": "アクセント背景",
   "playlistAccentBackgroundHint": "プレイリスト詳細の背景をジャケットの色で着色します。オフにすると背景が黒くなり、ボタンのアクセント色は維持されます。",
-  "fullscreenBackdrop": "フルスクリーン背景",
-  "fullscreenBackdropHint": "フルスクリーンプレイヤーの背景スタイル。",
+  "fullscreenBackdrop": "フルスクリーンスタイル",
+  "fullscreenBackdropHint": "フルスクリーンプレーヤーの表示スタイルを選択します。",
   "fullscreenBackdropLiquid": "リキッド",
-  "fullscreenBackdropSpectrum": "スペクトラム"
+  "fullscreenBackdropSpectrum": "スペクトラム",
+  "fullscreenBackdropNowPlaying": "Now Playing",
+  "fullscreenSpectrumStyle": "スペクトラム効果",
+  "fullscreenSpectrumClassic": "クラシック",
+  "fullscreenSpectrumBlocks": "8バー"
 }

@@ -3,7 +3,8 @@ import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
-import 'package:flutter/foundation.dart' show listEquals, Uint8List;
+import 'package:flutter/foundation.dart'
+    show ValueListenable, listEquals, Uint8List;
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart' show Ticker;
 import 'package:http/http.dart' as http;
@@ -45,6 +46,7 @@ class _FullscreenPlayerViewState extends State<FullscreenPlayerView>
   late final PlayerService _player;
   List<Color> _palette = const [];
   String? _artPath;
+  bool _showNowPlayingLyrics = false;
 
   StreamSubscription<Track?>? _trackSub;
   int _visualToken = 0;
@@ -268,118 +270,165 @@ class _FullscreenPlayerViewState extends State<FullscreenPlayerView>
         final t = Curves.easeInOutCubic.transform(_transition.value);
         return Material(
           color: Colors.black,
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              Opacity(
-                opacity: t,
-                child: RepaintBoundary(
-                  child: ValueListenableBuilder<FullscreenBackdropStyle>(
-                    valueListenable: settings.fullscreenBackdropStyle,
-                    builder: (context, style, _) {
-                      if (style == FullscreenBackdropStyle.spectrum) {
-                        return ValueListenableBuilder<bool>(
-                          valueListenable: settings.playerAnimationEnabled,
-                          builder: (context, animate, _) => _SpectrumBackdrop(
-                            accent: resolvedAccent,
-                            animate: animate,
-                          ),
+          child: ValueListenableBuilder<FullscreenBackdropStyle>(
+            valueListenable: settings.fullscreenBackdropStyle,
+            builder: (context, style, _) {
+              return Stack(
+                fit: StackFit.expand,
+                children: [
+                  if (style == FullscreenBackdropStyle.nowPlaying)
+                    Opacity(
+                      opacity: t,
+                      child: RepaintBoundary(
+                        child: _NowPlayingStage(
+                          track: _track,
+                          artPath: _artPath,
+                          palette: _palette.isNotEmpty ? _palette : palette,
+                          accent: resolvedAccent,
+                          lyricsPanel: widget.lyricsPanel,
+                          showLyrics: _showNowPlayingLyrics,
+                        ),
+                      ),
+                    )
+                  else ...[
+                    Opacity(
+                      opacity: t,
+                      child: RepaintBoundary(
+                        child: style == FullscreenBackdropStyle.spectrum
+                            ? ValueListenableBuilder<bool>(
+                                valueListenable:
+                                    settings.playerAnimationEnabled,
+                                builder: (context, animate, _) =>
+                                    ValueListenableBuilder<
+                                      FullscreenSpectrumStyle
+                                    >(
+                                      valueListenable:
+                                          settings.fullscreenSpectrumStyle,
+                                      builder: (context, spectrumStyle, _) =>
+                                          _SpectrumBackdrop(
+                                            accent: resolvedAccent,
+                                            animate: animate,
+                                            style: spectrumStyle,
+                                          ),
+                                    ),
+                              )
+                            : _AnimatedBackdrop(colors: palette),
+                      ),
+                    ),
+                    LayoutBuilder(
+                      builder: (context, constraints) {
+                        final size = Size(
+                          constraints.maxWidth,
+                          constraints.maxHeight,
                         );
-                      }
-                      return _AnimatedBackdrop(colors: palette);
-                    },
-                  ),
-                ),
-              ),
-              LayoutBuilder(
-                builder: (context, constraints) {
-                  final size = Size(
-                    constraints.maxWidth,
-                    constraints.maxHeight,
-                  );
-                  final artSide = math
-                      .min(size.height - 250, 620.0)
-                      .clamp(240.0, 720.0);
-                  const gap = 56.0;
-                  var lyricsW = (size.width * 0.36).clamp(340.0, 660.0);
-                  if (artSide + gap + lyricsW > size.width - 96) {
-                    lyricsW = math.max(280.0, size.width - 96 - artSide - gap);
-                  }
-                  final contentW = artSide + gap + lyricsW;
-                  final leftX = (size.width - contentW) / 2;
-                  final artBottom = size.height / 2 + artSide / 2;
+                        final artSide = math
+                            .min(size.height - 250, 620.0)
+                            .clamp(240.0, 720.0);
+                        const gap = 56.0;
+                        var lyricsW = (size.width * 0.36).clamp(340.0, 660.0);
+                        if (artSide + gap + lyricsW > size.width - 96) {
+                          lyricsW = math.max(
+                            280.0,
+                            size.width - 96 - artSide - gap,
+                          );
+                        }
+                        final contentW = artSide + gap + lyricsW;
+                        final leftX = (size.width - contentW) / 2;
+                        final artBottom = size.height / 2 + artSide / 2;
 
-                  return Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      Center(
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.center,
+                        return Stack(
+                          fit: StackFit.expand,
                           children: [
-                            FractionalTranslation(
-                              translation: Offset(-(1 - t), 0),
-                              child: Opacity(
-                                opacity: t,
-                                child: _LeftColumn(
-                                  artSide: artSide,
-                                  track: _track,
-                                  artPath: _artPath,
-                                ),
+                            Center(
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                crossAxisAlignment: CrossAxisAlignment.center,
+                                children: [
+                                  FractionalTranslation(
+                                    translation: Offset(-(1 - t), 0),
+                                    child: Opacity(
+                                      opacity: t,
+                                      child: _LeftColumn(
+                                        artSide: artSide,
+                                        track: _track,
+                                        artPath: _artPath,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: gap),
+                                  FractionalTranslation(
+                                    translation: Offset(1 - t, 0),
+                                    child: Opacity(
+                                      opacity: t,
+                                      child: SizedBox(
+                                        width: lyricsW,
+                                        height: math.min(
+                                          artSide,
+                                          size.height - 140,
+                                        ),
+                                        child: widget.lyricsPanel,
+                                      ),
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
-                            const SizedBox(width: gap),
-                            FractionalTranslation(
-                              translation: Offset(1 - t, 0),
+                            Positioned(
+                              top: artBottom + 18,
+                              left: leftX,
+                              width: artSide,
                               child: Opacity(
                                 opacity: t,
-                                child: SizedBox(
-                                  width: lyricsW,
-                                  height: math.min(artSide, size.height - 140),
-                                  child: widget.lyricsPanel,
-                                ),
+                                child: const _FloatingControls(),
                               ),
                             ),
                           ],
-                        ),
-                      ),
-                      Positioned(
-                        top: artBottom + 18,
-                        left: leftX,
-                        width: artSide,
+                        );
+                      },
+                    ),
+                    Align(
+                      alignment: Alignment.topCenter,
+                      child: FractionalTranslation(
+                        translation: Offset(0, -(1 - t) * 0.6),
                         child: Opacity(
                           opacity: t,
-                          child: const _FloatingControls(),
+                          child: _CenterHeader(track: _track),
                         ),
                       ),
-                    ],
-                  );
-                },
-              ),
-              Align(
-                alignment: Alignment.topCenter,
-                child: FractionalTranslation(
-                  translation: Offset(0, -(1 - t) * 0.6),
-                  child: Opacity(
-                    opacity: t,
-                    child: _CenterHeader(track: _track),
+                    ),
+                  ],
+                  Positioned(
+                    top: 18,
+                    right: 18,
+                    child: Opacity(
+                      opacity: t,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (style == FullscreenBackdropStyle.nowPlaying) ...[
+                            _LyricsToggleButton(
+                              active: _showNowPlayingLyrics,
+                              accent: resolvedAccent,
+                              onTap: () => setState(
+                                () => _showNowPlayingLyrics =
+                                    !_showNowPlayingLyrics,
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                          ],
+                          IconButton(
+                            icon: const Icon(Icons.close_rounded, size: 24),
+                            color: theme.colorScheme.onSurfaceVariant,
+                            tooltip: AppLocalizations.of(context).close,
+                            onPressed: widget.onRequestClose,
+                          ),
+                        ],
+                      ),
+                    ),
                   ),
-                ),
-              ),
-              Positioned(
-                top: 18,
-                right: 18,
-                child: Opacity(
-                  opacity: t,
-                  child: IconButton(
-                    icon: const Icon(Icons.close_rounded, size: 24),
-                    color: theme.colorScheme.onSurfaceVariant,
-                    tooltip: AppLocalizations.of(context).close,
-                    onPressed: widget.onRequestClose,
-                  ),
-                ),
-              ),
-            ],
+                ],
+              );
+            },
           ),
         );
       },
@@ -497,14 +546,862 @@ class _AnimatedBackdropState extends State<_AnimatedBackdrop>
   }
 }
 
+/// Estilo "Now Playing": vinilo girando recortado a la izquierda, portada y
+/// metadatos a la derecha, degradado del artwork y dos líneas de texto
+/// translúcidas en carrusel infinito.
+class _NowPlayingStage extends StatelessWidget {
+  final Track? track;
+  final String? artPath;
+  final List<Color> palette;
+  final Color accent;
+  final Widget lyricsPanel;
+  final bool showLyrics;
+
+  const _NowPlayingStage({
+    required this.track,
+    required this.artPath,
+    required this.palette,
+    required this.accent,
+    required this.lyricsPanel,
+    required this.showLyrics,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final settings = context.read<SettingsStore>();
+    final base = palette.length >= 3
+        ? palette
+        : [
+            accent,
+            Color.lerp(accent, Colors.black, 0.45)!,
+            Color.lerp(accent, Colors.black, 0.75)!,
+          ];
+    final background = [
+      Color.lerp(base[0], Colors.black, 0.62)!,
+      Color.lerp(base[2], Colors.black, 0.18)!,
+    ];
+    final title = (track?.title ?? '').trim();
+    final artist = (track?.artist ?? '').trim();
+    final album = (track?.album ?? '').trim();
+    final subtitle = [artist, album].where((s) => s.isNotEmpty).join('  •  ');
+
+    return ValueListenableBuilder<bool>(
+      valueListenable: settings.playerAnimationEnabled,
+      builder: (context, animate, _) => LayoutBuilder(
+        builder: (context, constraints) {
+          final size = Size(constraints.maxWidth, constraints.maxHeight);
+          final discDiameter = size.height;
+          const discCenterX = 0.0;
+          final discCenterY = size.height / 2;
+          final contentLeft = math.max(
+            size.width * 0.43,
+            discCenterX + discDiameter / 2 + size.width * 0.02,
+          );
+          final contentWidth = math.max(
+            240.0,
+            size.width - contentLeft - size.width * 0.06,
+          );
+          final artSize = math
+              .min(contentWidth * 0.30, size.height * 0.23)
+              .clamp(96.0, 240.0);
+          final headingSize = (size.height * 0.13).clamp(48.0, 180.0);
+          final titleSize = (size.height * 0.030).clamp(18.0, 32.0);
+          final metaSize = (size.height * 0.022).clamp(13.0, 22.0);
+          final marqueeSize = (size.height * 0.27).clamp(80.0, 360.0);
+
+          return Stack(
+            fit: StackFit.expand,
+            clipBehavior: Clip.hardEdge,
+            children: [
+              AnimatedContainer(
+                duration: const Duration(milliseconds: 650),
+                curve: Curves.easeOutCubic,
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: background,
+                  ),
+                ),
+              ),
+              IgnorePointer(
+                child: _NowPlayingMarquee(
+                  title: title.isEmpty ? 'now playing.' : title,
+                  subtitle: subtitle,
+                  fontSize: marqueeSize,
+                  colors: base,
+                  animate: animate,
+                ),
+              ),
+              Positioned(
+                left: discCenterX - discDiameter / 2,
+                top: discCenterY - discDiameter / 2,
+                width: discDiameter,
+                height: discDiameter,
+                child: _NowPlayingDisc(
+                  artPath: artPath,
+                  size: discDiameter,
+                  accent: accent,
+                  animate: animate,
+                ),
+              ),
+              Positioned(
+                left: contentLeft,
+                top: showLyrics ? 72 : 0,
+                bottom: 0,
+                width: contentWidth,
+                child: showLyrics
+                    ? Column(
+                        children: [
+                          Expanded(child: lyricsPanel),
+                          const SizedBox(height: 8),
+                          const _FloatingControls(),
+                        ],
+                      )
+                    : Center(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: Alignment.centerLeft,
+                              child: Text(
+                                'now playing.',
+                                maxLines: 1,
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: headingSize,
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: -headingSize * 0.035,
+                                  height: 0.95,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 26),
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.center,
+                              children: [
+                                _Artwork(
+                                  artSide: artSize,
+                                  artPath: artPath,
+                                  fallback: Container(
+                                    color: Color.lerp(
+                                      accent,
+                                      Colors.black,
+                                      0.72,
+                                    ),
+                                    child: Icon(
+                                      Icons.music_note_rounded,
+                                      size: artSize * 0.38,
+                                      color: Colors.white.withValues(
+                                        alpha: 0.35,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 24),
+                                Expanded(
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        title.isEmpty ? '—' : title,
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          color: Colors.white,
+                                          fontSize: titleSize,
+                                          fontWeight: FontWeight.w700,
+                                          height: 1.15,
+                                          letterSpacing: -0.4,
+                                        ),
+                                      ),
+                                      if (artist.isNotEmpty) ...[
+                                        const SizedBox(height: 8),
+                                        Text(
+                                          artist,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            color: Colors.white.withValues(
+                                              alpha: 0.72,
+                                            ),
+                                            fontSize: metaSize,
+                                            fontWeight: FontWeight.w500,
+                                          ),
+                                        ),
+                                      ],
+                                      if (album.isNotEmpty) ...[
+                                        const SizedBox(height: 3),
+                                        Text(
+                                          album,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            color: Colors.white.withValues(
+                                              alpha: 0.52,
+                                            ),
+                                            fontSize: metaSize,
+                                            fontWeight: FontWeight.w400,
+                                          ),
+                                        ),
+                                      ],
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 28),
+                            const _FloatingControls(),
+                          ],
+                        ),
+                      ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _WaveFrame extends ChangeNotifier {
+  double phase = 0;
+  List<double> bands = List<double>.filled(kSpectrumBands, 0);
+
+  void bump() => notifyListeners();
+}
+
+/// Espectro tipo forma de onda (barras verticales simétricas y densas),
+/// colocado en segundo plano entre las dos filas del carrusel.
+class _NowPlayingWaveSpectrum extends StatefulWidget {
+  final List<Color> colors;
+  final bool animate;
+
+  const _NowPlayingWaveSpectrum({required this.colors, required this.animate});
+
+  @override
+  State<_NowPlayingWaveSpectrum> createState() =>
+      _NowPlayingWaveSpectrumState();
+}
+
+class _NowPlayingWaveSpectrumState extends State<_NowPlayingWaveSpectrum>
+    with SingleTickerProviderStateMixin {
+  late final Ticker _ticker;
+  final _WaveFrame _frame = _WaveFrame();
+  StreamSubscription<List<double>>? _sub;
+  late List<double> _target;
+  Duration? _lastTick;
+
+  @override
+  void initState() {
+    super.initState();
+    _target = List<double>.filled(kSpectrumBands, 0);
+    _sub = context.read<PlayerService>().spectrumStream.listen(
+      _onBands,
+      onError: (_) {},
+    );
+    _ticker = createTicker(_onTick);
+    if (widget.animate) _ticker.start();
+  }
+
+  void _onBands(List<double> bands) {
+    final next = List<double>.filled(kSpectrumBands, 0);
+    for (var i = 0; i < kSpectrumBands && i < bands.length; i++) {
+      next[i] = bands[i].clamp(0.0, 1.0).toDouble();
+    }
+    _target = next;
+    if (!widget.animate) {
+      _frame.bands = List<double>.of(next);
+      _frame.bump();
+    }
+  }
+
+  void _onTick(Duration elapsed) {
+    final prev = _lastTick;
+    _lastTick = elapsed;
+    final dt = prev == null
+        ? 1 / 60
+        : ((elapsed - prev).inMicroseconds / 1e6).clamp(0.001, 0.1);
+    final alpha = (1 - math.exp(-dt * 18)).clamp(0.0, 1.0);
+    for (var i = 0; i < kSpectrumBands; i++) {
+      final cur = _frame.bands[i];
+      _frame.bands[i] = cur + (_target[i] - cur) * alpha;
+    }
+    _frame.phase = (_frame.phase + dt * 1.1) % (math.pi * 2);
+    _frame.bump();
+  }
+
+  @override
+  void didUpdateWidget(covariant _NowPlayingWaveSpectrum old) {
+    super.didUpdateWidget(old);
+    if (old.animate == widget.animate) return;
+    _lastTick = null;
+    if (widget.animate) {
+      _ticker.start();
+    } else {
+      _ticker.stop();
+      _frame.bands = List<double>.of(_target);
+      _frame.bump();
+    }
+  }
+
+  @override
+  void dispose() {
+    _sub?.cancel();
+    _ticker.dispose();
+    _frame.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return CustomPaint(
+      size: Size.infinite,
+      painter: _WaveSpectrumPainter(frame: _frame, colors: widget.colors),
+    );
+  }
+}
+
+class _WaveSpectrumPainter extends CustomPainter {
+  final _WaveFrame frame;
+  final List<Color> colors;
+
+  _WaveSpectrumPainter({required this.frame, required this.colors})
+    : super(repaint: frame);
+
+  double _energyAt(double t) {
+    final n = frame.bands.length;
+    if (n == 0) return 0;
+    final pos = t.clamp(0.0, 1.0) * (n - 1);
+    final i = pos.floor();
+    final j = math.min(i + 1, n - 1);
+    final frac = pos - i;
+    return frame.bands[i] * (1 - frac) + frame.bands[j] * frac;
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.isEmpty) return;
+    final palette = colors.length >= 3
+        ? colors
+        : const [Colors.white, Colors.white, Colors.white];
+    final shader = LinearGradient(
+      begin: Alignment.centerLeft,
+      end: Alignment.centerRight,
+      colors: [
+        for (var i = 0; i < 3; i++)
+          Color.lerp(palette[i], Colors.white, 0.24)!.withValues(alpha: 0.32),
+      ],
+    ).createShader(Offset.zero & size);
+    final paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = math.max(1.4, size.height * 0.011)
+      ..strokeCap = StrokeCap.butt
+      ..shader = shader;
+
+    final center = size.height / 2;
+    final maxAmp = size.height * 0.48;
+    final count = (size.width / 2.4).round().clamp(110, 260);
+    final path = Path();
+    for (var i = 0; i < count; i++) {
+      final t = count == 1 ? 0.0 : i / (count - 1);
+      final energy = _energyAt(t);
+      final noise =
+          0.42 +
+          0.58 * (0.5 + 0.5 * math.sin(i * 12.9898 + math.sin(i * 2.3) * 1.7));
+      final wobble = 0.72 + 0.28 * math.sin(frame.phase * 1.4 + i * 0.37);
+      final envelope = (0.24 + 0.76 * math.max(energy, 0.20)) * noise * wobble;
+      final amp = (maxAmp * envelope).clamp(0.5, maxAmp);
+      final x = t * size.width;
+      path
+        ..moveTo(x, center - amp)
+        ..lineTo(x, center + amp);
+    }
+    canvas.drawPath(path, paint);
+  }
+
+  @override
+  bool shouldRepaint(_WaveSpectrumPainter old) =>
+      old.frame != frame || !listEquals(old.colors, colors);
+}
+
+/// Dos filas de texto gigante y translúcido que se desplazan en sentidos
+/// opuestos sin cortes, repitiendo título y artista/álbum.
+class _NowPlayingMarquee extends StatelessWidget {
+  final String title;
+  final String subtitle;
+  final double fontSize;
+  final List<Color> colors;
+  final bool animate;
+
+  const _NowPlayingMarquee({
+    required this.title,
+    required this.subtitle,
+    required this.fontSize,
+    required this.colors,
+    required this.animate,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final style = TextStyle(
+      color: Colors.white.withValues(alpha: 0.055),
+      fontSize: fontSize,
+      fontWeight: FontWeight.w900,
+      letterSpacing: -fontSize * 0.045,
+      height: 1.0,
+    );
+    final subtitleStyle = style.copyWith(
+      color: Colors.white.withValues(alpha: 0.04),
+    );
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final height = constraints.maxHeight;
+        final lineTop = -fontSize * 0.22;
+        final lineHeight = fontSize * 1.35;
+        final line1Bottom = lineTop + lineHeight;
+        final line2Top = height * 0.52;
+        final gap = math.max(0.0, line2Top - line1Bottom);
+        final waveHeight = (gap * 0.88).clamp(24.0, height * 0.22);
+        final waveTop = line1Bottom + (gap - waveHeight) / 2;
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+            Positioned(
+              left: 0,
+              right: 0,
+              top: lineTop,
+              height: lineHeight,
+              child: _InfiniteMarqueeLine(
+                text: '$title   •   ',
+                style: style,
+                speed: constraints.maxWidth * 0.022,
+                animate: animate,
+              ),
+            ),
+            if (waveHeight > 0)
+              Positioned(
+                left: 0,
+                right: 0,
+                top: waveTop,
+                height: waveHeight,
+                child: IgnorePointer(
+                  child: _NowPlayingWaveSpectrum(
+                    colors: colors,
+                    animate: animate,
+                  ),
+                ),
+              ),
+            if (subtitle.isNotEmpty)
+              Positioned(
+                left: 0,
+                right: 0,
+                top: line2Top,
+                height: lineHeight,
+                child: _InfiniteMarqueeLine(
+                  text: '$subtitle   •   ',
+                  style: subtitleStyle,
+                  speed: constraints.maxWidth * 0.017,
+                  animate: animate,
+                  reverse: true,
+                ),
+              ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _InfiniteMarqueeLine extends StatefulWidget {
+  final String text;
+  final TextStyle style;
+  final double speed;
+  final bool animate;
+  final bool reverse;
+
+  const _InfiniteMarqueeLine({
+    required this.text,
+    required this.style,
+    required this.speed,
+    required this.animate,
+    this.reverse = false,
+  });
+
+  @override
+  State<_InfiniteMarqueeLine> createState() => _InfiniteMarqueeLineState();
+}
+
+class _InfiniteMarqueeLineState extends State<_InfiniteMarqueeLine>
+    with SingleTickerProviderStateMixin {
+  late final Ticker _ticker;
+  final ValueNotifier<double> _phase = ValueNotifier(0);
+  TextPainter? _painter;
+  Duration? _lastTick;
+  double _unitWidth = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _buildPainter();
+    _ticker = createTicker(_onTick);
+    if (widget.animate) _ticker.start();
+  }
+
+  void _buildPainter() {
+    _painter?.dispose();
+    final painter = TextPainter(
+      text: TextSpan(text: widget.text, style: widget.style),
+      textDirection: TextDirection.ltr,
+      maxLines: 1,
+    )..layout();
+    _painter = painter;
+    final gap = (widget.style.fontSize ?? 12) * 0.22;
+    _unitWidth = painter.width + gap;
+  }
+
+  void _onTick(Duration elapsed) {
+    final prev = _lastTick;
+    _lastTick = elapsed;
+    final dt = prev == null
+        ? 1 / 60
+        : ((elapsed - prev).inMicroseconds / 1e6).clamp(0.0, 0.1);
+    if (_unitWidth <= 0) return;
+    _phase.value = (_phase.value + dt * widget.speed) % _unitWidth;
+  }
+
+  @override
+  void didUpdateWidget(covariant _InfiniteMarqueeLine old) {
+    super.didUpdateWidget(old);
+    if (old.text != widget.text || old.style != widget.style) {
+      _buildPainter();
+      _phase.value = 0;
+    }
+    if (old.animate != widget.animate) {
+      _lastTick = null;
+      if (widget.animate) {
+        _ticker.start();
+      } else {
+        _ticker.stop();
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _ticker.dispose();
+    _phase.dispose();
+    _painter?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final painter = _painter;
+    if (painter == null) return const SizedBox.shrink();
+    return CustomPaint(
+      size: Size.infinite,
+      painter: _MarqueePainter(
+        painter: painter,
+        phase: _phase,
+        unitWidth: _unitWidth,
+        reverse: widget.reverse,
+      ),
+    );
+  }
+}
+
+class _MarqueePainter extends CustomPainter {
+  final TextPainter painter;
+  final ValueListenable<double> phase;
+  final double unitWidth;
+  final bool reverse;
+
+  _MarqueePainter({
+    required this.painter,
+    required this.phase,
+    required this.unitWidth,
+    required this.reverse,
+  }) : super(repaint: phase);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (unitWidth <= 0) return;
+    final y = (size.height - painter.height) / 2;
+    canvas.save();
+    canvas.clipRect(Offset.zero & size);
+    final start = reverse ? phase.value - unitWidth : -phase.value;
+    for (var x = start; x < size.width; x += unitWidth) {
+      painter.paint(canvas, Offset(x, y));
+    }
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_MarqueePainter old) =>
+      old.painter != painter ||
+      old.unitWidth != unitWidth ||
+      old.reverse != reverse;
+}
+
+/// Disco de vinilo con el artwork girando; pausa con la reproducción.
+class _NowPlayingDisc extends StatefulWidget {
+  final String? artPath;
+  final double size;
+  final Color accent;
+  final bool animate;
+
+  const _NowPlayingDisc({
+    required this.artPath,
+    required this.size,
+    required this.accent,
+    required this.animate,
+  });
+
+  @override
+  State<_NowPlayingDisc> createState() => _NowPlayingDiscState();
+}
+
+class _NowPlayingDiscState extends State<_NowPlayingDisc>
+    with SingleTickerProviderStateMixin {
+  late final Ticker _ticker;
+  final ValueNotifier<double> _angle = ValueNotifier(0);
+  StreamSubscription<bool>? _playingSub;
+  bool _playing = false;
+  Duration? _lastTick;
+
+  @override
+  void initState() {
+    super.initState();
+    final player = context.read<PlayerService>();
+    _playing = player.isPlaying;
+    _playingSub = player.playing.listen((playing) {
+      if (mounted && playing != _playing) {
+        _playing = playing;
+        _syncTicker();
+      }
+    });
+    _ticker = createTicker(_onTick);
+    _syncTicker();
+  }
+
+  void _syncTicker() {
+    if (widget.animate && _playing) {
+      _lastTick = null;
+      _ticker.start();
+    } else {
+      _ticker.stop();
+      _lastTick = null;
+    }
+  }
+
+  void _onTick(Duration elapsed) {
+    final prev = _lastTick;
+    _lastTick = elapsed;
+    final dt = prev == null
+        ? 1 / 60
+        : ((elapsed - prev).inMicroseconds / 1e6).clamp(0.0, 0.1);
+    _angle.value = (_angle.value + dt * 2 * math.pi / 24) % (2 * math.pi);
+  }
+
+  @override
+  void didUpdateWidget(covariant _NowPlayingDisc old) {
+    super.didUpdateWidget(old);
+    if (old.animate != widget.animate) _syncTicker();
+  }
+
+  @override
+  void dispose() {
+    _playingSub?.cancel();
+    _ticker.dispose();
+    _angle.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final fallback = Container(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            Color.lerp(widget.accent, Colors.black, 0.35)!,
+            Color.lerp(widget.accent, Colors.black, 0.82)!,
+          ],
+        ),
+      ),
+      child: Icon(
+        Icons.album_rounded,
+        size: widget.size * 0.34,
+        color: Colors.white.withValues(alpha: 0.22),
+      ),
+    );
+
+    final disc = Stack(
+      fit: StackFit.expand,
+      children: [
+        if (widget.artPath != null)
+          Image.file(
+            File(widget.artPath!),
+            fit: BoxFit.cover,
+            gaplessPlayback: true,
+            filterQuality: FilterQuality.high,
+            cacheWidth: widget.size.round(),
+          )
+        else
+          fallback,
+        Positioned.fill(
+          child: CustomPaint(painter: _VinylPainter(accent: widget.accent)),
+        ),
+      ],
+    );
+
+    return SizedBox(
+      width: widget.size,
+      height: widget.size,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.55),
+              blurRadius: widget.size * 0.09,
+              offset: Offset(widget.size * 0.015, widget.size * 0.03),
+            ),
+            BoxShadow(
+              color: widget.accent.withValues(alpha: 0.18),
+              blurRadius: widget.size * 0.12,
+              spreadRadius: widget.size * 0.01,
+            ),
+          ],
+        ),
+        child: ClipPath(
+          clipper: const _VinylDiscClipper(),
+          child: ValueListenableBuilder<double>(
+            valueListenable: _angle,
+            builder: (context, angle, child) =>
+                Transform.rotate(angle: angle, child: child),
+            child: disc,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _VinylDiscClipper extends CustomClipper<Path> {
+  const _VinylDiscClipper();
+
+  @override
+  Path getClip(Size size) {
+    final center = Offset(size.width / 2, size.height / 2);
+    final radius = size.shortestSide / 2;
+    return Path()
+      ..fillType = PathFillType.evenOdd
+      ..addOval(Rect.fromCircle(center: center, radius: radius))
+      ..addOval(Rect.fromCircle(center: center, radius: radius * 0.05));
+  }
+
+  @override
+  bool shouldReclip(_VinylDiscClipper oldClipper) => false;
+}
+
+class _VinylPainter extends CustomPainter {
+  final Color accent;
+
+  const _VinylPainter({required this.accent});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height / 2);
+    final radius = size.shortestSide / 2;
+
+    final vignetteRect = Rect.fromCircle(center: center, radius: radius);
+    canvas.drawCircle(
+      center,
+      radius,
+      Paint()
+        ..shader = RadialGradient(
+          colors: [
+            Colors.transparent,
+            Colors.black.withValues(alpha: 0.10),
+            Colors.black.withValues(alpha: 0.38),
+          ],
+          stops: const [0.45, 0.78, 1.0],
+        ).createShader(vignetteRect),
+    );
+
+    final groovePaint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = math.max(1.0, radius * 0.002);
+    for (var i = 0; i < 22; i++) {
+      final rr = radius * (0.43 + i / 22 * 0.54);
+      groovePaint.color = Colors.white.withValues(
+        alpha: i.isEven ? 0.06 : 0.032,
+      );
+      canvas.drawCircle(center, rr, groovePaint);
+    }
+
+    final labelRadius = radius * 0.34;
+    canvas.drawCircle(
+      center,
+      labelRadius,
+      Paint()..color = const Color(0xFF08080B).withValues(alpha: 0.90),
+    );
+    final ringPaint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = math.max(1.2, radius * 0.012);
+    ringPaint.color = accent.withValues(alpha: 0.65);
+    canvas.drawCircle(center, labelRadius * 0.90, ringPaint);
+    ringPaint
+      ..color = Colors.white.withValues(alpha: 0.20)
+      ..strokeWidth = math.max(1.0, radius * 0.008);
+    canvas.drawCircle(center, labelRadius * 0.64, ringPaint);
+    canvas.drawCircle(center, labelRadius * 0.40, ringPaint);
+
+    canvas.drawCircle(center, radius * 0.045, Paint()..color = Colors.black);
+    canvas.drawCircle(
+      center,
+      radius * 0.09,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = math.max(1.0, radius * 0.012)
+        ..color = Colors.white.withValues(alpha: 0.28),
+    );
+
+    canvas.drawCircle(
+      center,
+      radius - radius * 0.006,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = radius * 0.012
+        ..color = Colors.white.withValues(alpha: 0.16),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_VinylPainter old) => old.accent != accent;
+}
+
 /// Fondo alternativo del fullscreen: negro puro con barras del espectro REAL
 /// del audio en reproducción (FFT de las muestras que están sonando). Solo se
 /// suscribe al análisis mientras está montado; no hay animación simulada.
 class _SpectrumBackdrop extends StatefulWidget {
   final Color accent;
   final bool animate;
+  final FullscreenSpectrumStyle style;
 
-  const _SpectrumBackdrop({required this.accent, required this.animate});
+  const _SpectrumBackdrop({
+    required this.accent,
+    required this.animate,
+    required this.style,
+  });
 
   @override
   State<_SpectrumBackdrop> createState() => _SpectrumBackdropState();
@@ -550,7 +1447,8 @@ class _SpectrumBackdropState extends State<_SpectrumBackdrop>
     final dt = prev == null
         ? 1 / 60
         : ((elapsed - prev).inMicroseconds / 1e6).clamp(0.001, 0.1);
-    final alpha = (1 - math.exp(-dt * 18)).clamp(0.0, 1.0);
+    final speed = widget.style == FullscreenSpectrumStyle.blocks ? 26.0 : 18.0;
+    final alpha = (1 - math.exp(-dt * speed)).clamp(0.0, 1.0);
     for (var i = 0; i < kSpectrumBands; i++) {
       final cur = _display[i];
       final tgt = _target[i];
@@ -592,7 +1490,11 @@ class _SpectrumBackdropState extends State<_SpectrumBackdrop>
           valueListenable: _bands,
           builder: (context, bands, _) => CustomPaint(
             size: Size.infinite,
-            painter: _SpectrumPainter(bands: bands, accent: widget.accent),
+            painter: _SpectrumPainter(
+              bands: bands,
+              accent: widget.accent,
+              style: widget.style,
+            ),
           ),
         ),
       ),
@@ -600,11 +1502,42 @@ class _SpectrumBackdropState extends State<_SpectrumBackdrop>
   }
 }
 
+/// Reduce las 84 bandas logarítmicas a 8 niveles pensados para el estilo de
+/// barras: promedio + pico por tramo y curva de compresión con más ganancia,
+/// para que las barras reaccionen a pasajes suaves.
+List<double> spectrumBlockLevels(List<double> bands) {
+  const barCount = 8;
+  final count = bands.length;
+  final result = List<double>.filled(barCount, 0);
+  if (count == 0) return result;
+
+  for (var i = 0; i < barCount; i++) {
+    final start = i * count ~/ barCount;
+    final end = (i + 1) * count ~/ barCount;
+    var sum = 0.0;
+    var peak = 0.0;
+    for (var j = start; j < end; j++) {
+      final v = bands[j].clamp(0.0, 1.0).toDouble();
+      sum += v;
+      if (v > peak) peak = v;
+    }
+    final average = sum / (end - start);
+    final mixed = average * 0.65 + peak * 0.35;
+    result[i] = (math.sqrt(mixed) * 1.35).clamp(0.0, 1.0).toDouble();
+  }
+  return result;
+}
+
 class _SpectrumPainter extends CustomPainter {
   final List<double> bands;
   final Color accent;
+  final FullscreenSpectrumStyle style;
 
-  const _SpectrumPainter({required this.bands, required this.accent});
+  const _SpectrumPainter({
+    required this.bands,
+    required this.accent,
+    required this.style,
+  });
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -612,6 +1545,11 @@ class _SpectrumPainter extends CustomPainter {
       Offset.zero & size,
       Paint()..color = const Color(0xFF050505),
     );
+
+    if (style == FullscreenSpectrumStyle.blocks) {
+      _paintBlocks(canvas, size);
+      return;
+    }
 
     final glowRect = Rect.fromLTWH(
       0,
@@ -659,9 +1597,41 @@ class _SpectrumPainter extends CustomPainter {
     }
   }
 
+  void _paintBlocks(Canvas canvas, Size size) {
+    const barCount = 8;
+    final levels = spectrumBlockLevels(bands);
+    final gap = size.width * 0.008;
+    final barW = (size.width - gap * (barCount - 1)) / barCount;
+    final maxH = size.height * 0.44;
+    final minH = math.max(maxH * 0.035, barW * 0.10);
+    final baseline = size.height;
+
+    for (var i = 0; i < barCount; i++) {
+      final height = minH + (maxH - minH) * levels[i];
+      final rect = Rect.fromLTWH(
+        i * (barW + gap),
+        baseline - height,
+        barW,
+        height,
+      );
+      final paint = Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            accent.withValues(alpha: 0.56),
+            accent.withValues(alpha: 0.26),
+          ],
+        ).createShader(rect);
+      canvas.drawRect(rect, paint);
+    }
+  }
+
   @override
   bool shouldRepaint(_SpectrumPainter old) =>
-      old.accent != accent || !listEquals(old.bands, bands);
+      old.accent != accent ||
+      old.style != style ||
+      !listEquals(old.bands, bands);
 }
 
 /// Fondo líquido vía fragment shader (shaders/liquid_bg.frag): fbm con doble domain warping, flujo continuo borde a borde, sin viñeta. Los colores llegan ya interpolados desde [_AnimatedBackdropState._shown].
@@ -776,6 +1746,65 @@ class _WatercolorPainter extends CustomPainter {
   @override
   bool shouldRepaint(_WatercolorPainter old) =>
       old.t != t || !listEquals(old.colors, colors);
+}
+
+class _LyricsToggleButton extends StatelessWidget {
+  final bool active;
+  final Color accent;
+  final VoidCallback onTap;
+
+  const _LyricsToggleButton({
+    required this.active,
+    required this.accent,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    return Tooltip(
+      message: l10n.lyrics,
+      child: Material(
+        color: active
+            ? accent.withValues(alpha: 0.42)
+            : Colors.white.withValues(alpha: 0.10),
+        shape: StadiumBorder(
+          side: BorderSide(
+            color: active
+                ? accent.withValues(alpha: 0.80)
+                : Colors.white.withValues(alpha: 0.16),
+          ),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(24),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  active ? Icons.album_rounded : Icons.lyrics_rounded,
+                  size: 18,
+                  color: Colors.white,
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  l10n.lyrics,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 // ── Contenedor flotante de controles ──────────────────────────────────────

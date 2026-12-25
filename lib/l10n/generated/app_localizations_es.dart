@@ -1178,15 +1178,27 @@ class AppLocalizationsEs extends AppLocalizations {
       'Tiñe el fondo del detalle con el color de la portada. Desactívalo para dejar el fondo negro y mantener los botones con acento.';
 
   @override
-  String get fullscreenBackdrop => 'Fondo en pantalla completa';
+  String get fullscreenBackdrop => 'Estilo en pantalla completa';
 
   @override
   String get fullscreenBackdropHint =>
-      'Estilo del fondo del reproductor en pantalla completa.';
+      'Elige el estilo visual del reproductor en pantalla completa.';
 
   @override
   String get fullscreenBackdropLiquid => 'Líquido';
 
   @override
   String get fullscreenBackdropSpectrum => 'Espectro';
+
+  @override
+  String get fullscreenBackdropNowPlaying => 'Now Playing';
+
+  @override
+  String get fullscreenSpectrumStyle => 'Efecto del espectro';
+
+  @override
+  String get fullscreenSpectrumClassic => 'Clásico';
+
+  @override
+  String get fullscreenSpectrumBlocks => '8 barras';
 }

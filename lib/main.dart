@@ -179,6 +179,9 @@ Future<void> main() async {
   try {
     await settings.loadFullscreenBackdropStyle();
   } catch (_) {}
+  try {
+    await settings.loadFullscreenSpectrumStyle();
+  } catch (_) {}
 
   runApp(
     ScrupApp(

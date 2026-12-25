@@ -1069,7 +1069,8 @@ class _AppShellState extends State<AppShell> {
                                 key: _fsOverlayLyricsKey,
                                 embedded: true,
                                 forceWhiteLyrics:
-                                    style == FullscreenBackdropStyle.spectrum,
+                                    style == FullscreenBackdropStyle.spectrum ||
+                                    style == FullscreenBackdropStyle.nowPlaying,
                               ),
                             ),
                           ),

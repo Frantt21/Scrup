@@ -1156,14 +1156,26 @@ class AppLocalizationsZh extends AppLocalizations {
       '用封面颜色为播放列表详情背景着色。关闭后将使用黑色背景，同时保留按钮的强调色。';
 
   @override
-  String get fullscreenBackdrop => '全屏背景';
+  String get fullscreenBackdrop => '全屏样式';
 
   @override
-  String get fullscreenBackdropHint => '全屏播放器的背景样式。';
+  String get fullscreenBackdropHint => '选择全屏播放器的视觉样式。';
 
   @override
   String get fullscreenBackdropLiquid => '液体';
 
   @override
   String get fullscreenBackdropSpectrum => '频谱';
+
+  @override
+  String get fullscreenBackdropNowPlaying => 'Now Playing';
+
+  @override
+  String get fullscreenSpectrumStyle => '频谱效果';
+
+  @override
+  String get fullscreenSpectrumClassic => '经典';
+
+  @override
+  String get fullscreenSpectrumBlocks => '8条柱';
 }

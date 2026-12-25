@@ -1175,17 +1175,29 @@ class AppLocalizationsPt extends AppLocalizations {
       'Colore o fundo do detalhe com a cor da capa. Desative para usar fundo preto e manter os botões com destaque.';
 
   @override
-  String get fullscreenBackdrop => 'Fundo em tela cheia';
+  String get fullscreenBackdrop => 'Estilo em tela cheia';
 
   @override
   String get fullscreenBackdropHint =>
-      'Estilo do fundo do reprodutor em tela cheia.';
+      'Escolha o estilo visual do reprodutor em tela cheia.';
 
   @override
   String get fullscreenBackdropLiquid => 'Líquido';
 
   @override
   String get fullscreenBackdropSpectrum => 'Espectro';
+
+  @override
+  String get fullscreenBackdropNowPlaying => 'Now Playing';
+
+  @override
+  String get fullscreenSpectrumStyle => 'Efeito do espectro';
+
+  @override
+  String get fullscreenSpectrumClassic => 'Clássico';
+
+  @override
+  String get fullscreenSpectrumBlocks => '8 barras';
 }
 
 /// The translations for Portuguese, as used in Brazil (`pt_BR`).
@@ -2133,15 +2145,27 @@ class AppLocalizationsPtBr extends AppLocalizationsPt {
       'Colore o fundo dos detalhes da playlist com a cor da capa. Desative para usar fundo preto e manter os botões com destaque.';
 
   @override
-  String get fullscreenBackdrop => 'Fundo em tela cheia';
+  String get fullscreenBackdrop => 'Estilo em tela cheia';
 
   @override
   String get fullscreenBackdropHint =>
-      'Estilo do fundo do player em tela cheia.';
+      'Escolha o estilo visual do player em tela cheia.';
 
   @override
   String get fullscreenBackdropLiquid => 'Líquido';
 
   @override
   String get fullscreenBackdropSpectrum => 'Espectro';
+
+  @override
+  String get fullscreenBackdropNowPlaying => 'Now Playing';
+
+  @override
+  String get fullscreenSpectrumStyle => 'Efeito do espectro';
+
+  @override
+  String get fullscreenSpectrumClassic => 'Clássico';
+
+  @override
+  String get fullscreenSpectrumBlocks => '8 barras';
 }

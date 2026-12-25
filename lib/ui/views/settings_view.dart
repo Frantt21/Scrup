@@ -1276,7 +1276,9 @@ class _SettingsViewState extends State<SettingsView> {
           const SizedBox(height: 10),
           ValueListenableBuilder<FullscreenBackdropStyle>(
             valueListenable: settings.fullscreenBackdropStyle,
-            builder: (context, style, _) =>
+            builder: (context, style, _) => Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
                 SegmentedPills<FullscreenBackdropStyle>(
                   selected: style,
                   onChanged: (value) =>
@@ -1290,8 +1292,44 @@ class _SettingsViewState extends State<SettingsView> {
                       value: FullscreenBackdropStyle.spectrum,
                       label: l10n.fullscreenBackdropSpectrum,
                     ),
+                    SegmentedPill(
+                      value: FullscreenBackdropStyle.nowPlaying,
+                      label: l10n.fullscreenBackdropNowPlaying,
+                    ),
                   ],
                 ),
+                if (style == FullscreenBackdropStyle.spectrum) ...[
+                  const SizedBox(height: 14),
+                  Text(
+                    l10n.fullscreenSpectrumStyle,
+                    style: theme.textTheme.bodyLarge?.copyWith(
+                      color: theme.colorScheme.onSurface,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  ValueListenableBuilder<FullscreenSpectrumStyle>(
+                    valueListenable: settings.fullscreenSpectrumStyle,
+                    builder: (context, spectrumStyle, _) =>
+                        SegmentedPills<FullscreenSpectrumStyle>(
+                          selected: spectrumStyle,
+                          onChanged: (value) => unawaited(
+                            settings.setFullscreenSpectrumStyle(value),
+                          ),
+                          items: [
+                            SegmentedPill(
+                              value: FullscreenSpectrumStyle.classic,
+                              label: l10n.fullscreenSpectrumClassic,
+                            ),
+                            SegmentedPill(
+                              value: FullscreenSpectrumStyle.blocks,
+                              label: l10n.fullscreenSpectrumBlocks,
+                            ),
+                          ],
+                        ),
+                  ),
+                ],
+              ],
+            ),
           ),
           const SizedBox(height: 18),
           Row(
