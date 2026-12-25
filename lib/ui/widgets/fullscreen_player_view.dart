@@ -769,7 +769,6 @@ class _NowPlayingStage extends StatelessWidget {
 }
 
 class _WaveFrame extends ChangeNotifier {
-  double phase = 0;
   List<double> bands = List<double>.filled(kSpectrumBands, 0);
 
   void bump() => notifyListeners();
@@ -826,13 +825,15 @@ class _NowPlayingWaveSpectrumState extends State<_NowPlayingWaveSpectrum>
     final dt = prev == null
         ? 1 / 60
         : ((elapsed - prev).inMicroseconds / 1e6).clamp(0.001, 0.1);
-    final alpha = (1 - math.exp(-dt * 18)).clamp(0.0, 1.0);
+    final alpha = (1 - math.exp(-dt * 22)).clamp(0.0, 1.0);
+    var changed = false;
     for (var i = 0; i < kSpectrumBands; i++) {
       final cur = _frame.bands[i];
-      _frame.bands[i] = cur + (_target[i] - cur) * alpha;
+      final next = cur + (_target[i] - cur) * alpha;
+      if ((next - cur).abs() > 0.0005) changed = true;
+      _frame.bands[i] = next;
     }
-    _frame.phase = (_frame.phase + dt * 1.1) % (math.pi * 2);
-    _frame.bump();
+    if (changed) _frame.bump();
   }
 
   @override
@@ -905,17 +906,13 @@ class _WaveSpectrumPainter extends CustomPainter {
 
     final center = size.height / 2;
     final maxAmp = size.height * 0.48;
-    final count = (size.width / 2.4).round().clamp(110, 260);
+    final count = (size.width / 2.2).round().clamp(120, 520);
     final path = Path();
     for (var i = 0; i < count; i++) {
       final t = count == 1 ? 0.0 : i / (count - 1);
       final energy = _energyAt(t);
-      final noise =
-          0.42 +
-          0.58 * (0.5 + 0.5 * math.sin(i * 12.9898 + math.sin(i * 2.3) * 1.7));
-      final wobble = 0.72 + 0.28 * math.sin(frame.phase * 1.4 + i * 0.37);
-      final envelope = (0.24 + 0.76 * math.max(energy, 0.20)) * noise * wobble;
-      final amp = (maxAmp * envelope).clamp(0.5, maxAmp);
+      final driven = (math.pow(energy, 0.72) * 1.25).clamp(0.0, 1.0);
+      final amp = (maxAmp * driven).clamp(0.6, maxAmp);
       final x = t * size.width;
       path
         ..moveTo(x, center - amp)
