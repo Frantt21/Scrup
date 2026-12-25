@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:media_kit/media_kit.dart' show AudioDevice;
 
+import '../core/lyrics/playback_clock.dart';
 import '../core/queue_shuffle.dart';
 import '../core/track.dart';
 import '../core/app_log.dart';
@@ -181,6 +182,9 @@ class PlayerService {
   Stream<Track?> get currentTrack => _trackController.stream;
   Stream<String> get errors => _errorController.stream;
 
+  /// Reloj suavizado compartido por todas las vistas de letras.
+  final PlaybackClock lyricsClock = PlaybackClock();
+
   /// Espectro real del audio en reproducción (bandas 0..1, solo desktop).
   /// Activo únicamente mientras haya oyentes (fondo del fullscreen).
   Stream<List<double>> get spectrumStream {
@@ -302,6 +306,7 @@ class PlayerService {
     };
     _player.positionStream.listen((p) {
       _lastPosition = p;
+      lyricsClock.onPosition(p);
       _listenTracker.onPosition(p);
       final now = DateTime.now();
       if (p == Duration.zero ||
@@ -323,6 +328,7 @@ class PlayerService {
     });
     _player.playingStream.listen((p) {
       _playing = p;
+      lyricsClock.setPlaying(p, position: _lastPosition);
       _playingController.add(p);
       // Sincroniza el tracker con el estado REAL del backend (play/pause
       // externos: notificación del OS, audio_service, teclado).
@@ -330,6 +336,7 @@ class PlayerService {
     });
     // Estado actual del backend: los streams solo emiten cambios y si la reproducción arrancó antes de suscribirnos (audio_service restaurando estado en init), `_playing` quedaría desincronizado y el toggle rompería (siempre llamaría play(), no-op cuando ya suena).
     _playing = _player.isPlaying;
+    lyricsClock.setPlaying(_playing, position: _lastPosition);
     _player.bufferingStream.listen(_bufferingController.add);
     _player.volumeStream.listen((v) {
       volume.value = v.clamp(0.0, 1.0);
@@ -605,6 +612,7 @@ class PlayerService {
   Future<void> seek(Duration position) {
     if (kNoAudioMount) {
       _lastPosition = position;
+      lyricsClock.onPosition(position);
       _positionController.add(position);
       return Future.value();
     }
@@ -717,8 +725,9 @@ class PlayerService {
     if (oldIndex < 0 ||
         oldIndex >= _queue.length ||
         newIndex < 0 ||
-        newIndex >= _queue.length)
+        newIndex >= _queue.length) {
       return;
+    }
 
     final moved = _queue.removeAt(oldIndex);
     _queue.insert(newIndex, moved);
@@ -1204,6 +1213,7 @@ class PlayerService {
   void _startFakePlayback(Track? track) {
     _fakeTimer?.cancel();
     _playing = true;
+    lyricsClock.setPlaying(true, position: _lastPosition);
     _playingController.add(true);
     final dur = track?.duration;
     if (dur != null && dur > Duration.zero) {
@@ -1214,6 +1224,7 @@ class PlayerService {
       final next = _lastPosition + const Duration(milliseconds: 500);
       final d = _lastDuration;
       _lastPosition = (d != null && d > Duration.zero && next >= d) ? d : next;
+      lyricsClock.onPosition(_lastPosition);
       _positionController.add(_lastPosition);
     });
   }
@@ -1222,6 +1233,7 @@ class PlayerService {
     _fakeTimer?.cancel();
     _fakeTimer = null;
     _playing = false;
+    lyricsClock.setPlaying(false, position: _lastPosition);
     _playingController.add(false);
   }
 
@@ -1238,9 +1250,11 @@ class PlayerService {
     _lastPosition = Duration.zero;
     _currentTrack = null;
     _trackController.add(null);
+    lyricsClock.onPosition(Duration.zero);
     _positionController.add(Duration.zero);
     _durationController.add(null);
     _playing = false;
+    lyricsClock.setPlaying(false, position: Duration.zero);
     _playingController.add(false);
     _bufferingController.add(false);
   }
@@ -1330,6 +1344,7 @@ class PlayerService {
     await _bufferingController.close();
     await _trackController.close();
     await _errorController.close();
+    lyricsClock.dispose();
     preparingTrackId.dispose();
     preparingTrack.dispose();
     _slideIntent.dispose();

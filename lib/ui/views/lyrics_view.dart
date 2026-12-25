@@ -75,12 +75,8 @@ class _LyricsViewState extends State<LyricsView>
   final ValueNotifier<Duration> _position = ValueNotifier(Duration.zero);
   final ValueNotifier<Duration> _duration = ValueNotifier(Duration.zero);
 
-  // Position interpolation for smooth sweep (player stream is throttled).
+  // Render loop at vsync; la posición suavizada vive en el reloj compartido.
   late final Ticker _smoothingTick;
-  Duration _smoothBasePosition = Duration.zero;
-  DateTime _smoothBaseAt = DateTime.now();
-  Duration _pendingDrift = Duration.zero;
-  DateTime? _lastSmoothTickAt;
   bool _playing = false;
 
   // Single sync offset root (manual + SponsorBlock intro absorbed).
@@ -98,7 +94,6 @@ class _LyricsViewState extends State<LyricsView>
   int _openDialogs = 0;
 
   StreamSubscription<Track?>? _trackSub;
-  StreamSubscription<Duration>? _positionSub;
   StreamSubscription<Duration?>? _durationSub;
   StreamSubscription<bool>? _playingSub;
 
@@ -174,90 +169,37 @@ class _LyricsViewState extends State<LyricsView>
 
     _player = context.read<PlayerService>();
     final player = _player;
+    final clock = player.lyricsClock;
     _track = player.currentTrackValue;
-    _position.value = player.positionValue;
+    _position.value = clock.value;
     final dur = player.durationValue;
     if (dur != null) _duration.value = dur;
 
     _silenceSkip = context.read<SilenceSkipService>();
     _silenceSkip.addListener(_onSilenceInfoChanged);
 
+    _smoothingTick = createTicker((_) {
+      if (!mounted || !_playing) return;
+      final value = player.lyricsClock.value;
+      if (value != _position.value) _position.value = value;
+    });
+
     _trackSub = player.currentTrack.listen(_adopt);
     player.preparingTrack.addListener(_onPreparingTrack);
-    _positionSub = player.position.listen((p) {
-      if (!mounted) return;
-      final now = DateTime.now();
-      if (!_playing) {
-        _smoothBasePosition = p;
-        _smoothBaseAt = now;
-        _pendingDrift = Duration.zero;
-        _lastSmoothTickAt = null;
-        _position.value = p;
-        return;
-      }
-      final estimated = _smoothBasePosition + now.difference(_smoothBaseAt);
-      final drift = p - estimated;
-      if (drift.abs() > const Duration(milliseconds: 500)) {
-        _smoothBasePosition = p;
-        _smoothBaseAt = now;
-        _pendingDrift = Duration.zero;
-        _lastSmoothTickAt = null;
-        _position.value = p;
-      } else {
-        _pendingDrift = drift;
-        if (estimated > _position.value) _position.value = estimated;
-      }
-    });
-    _playing = player.isPlaying;
+    clock.addListener(_onLyricsClockChanged);
+    _playing = clock.isPlaying;
     _playingSub = player.playing.listen((playing) {
       if (!mounted) return;
       _playing = playing;
-      final service = player;
+      final value = player.lyricsClock.value;
+      if (value != _position.value) _position.value = value;
       if (playing) {
-        _position.value = service.positionValue;
-        _smoothBasePosition = service.positionValue;
-        _smoothBaseAt = DateTime.now();
-        _pendingDrift = Duration.zero;
-        _lastSmoothTickAt = null;
         if (!_smoothingTick.isActive && !kNoLyrics) _smoothingTick.start();
       } else {
         _smoothingTick.stop();
-        final p = service.positionValue;
-        _smoothBasePosition = p;
-        _smoothBaseAt = DateTime.now();
-        _pendingDrift = Duration.zero;
-        _lastSmoothTickAt = null;
-        _position.value = p;
       }
     });
-    _smoothingTick = createTicker((_) {
-      if (!mounted || !_playing) return;
-      final now = DateTime.now();
-      final last = _lastSmoothTickAt;
-      _lastSmoothTickAt = now;
-      if (_pendingDrift != Duration.zero) {
-        final dtMs = last == null ? 16 : now.difference(last).inMilliseconds;
-        final fraction = (dtMs / 250.0).clamp(0.0, 1.0);
-        final step = _pendingDrift * fraction;
-        _smoothBasePosition += step;
-        _pendingDrift -= step;
-        if (_pendingDrift.abs() < const Duration(milliseconds: 1)) {
-          _pendingDrift = Duration.zero;
-        }
-      }
-      final estimated =
-          _smoothBasePosition + now.difference(_smoothBaseAt);
-      if (estimated != _position.value) {
-        _position.value = estimated;
-      }
-    });
-    if (_playing) {
-      _smoothBasePosition = player.positionValue;
-      _smoothBaseAt = DateTime.now();
-      _pendingDrift = Duration.zero;
-      _lastSmoothTickAt = null;
-      if (!kNoLyrics) _smoothingTick.start();
-    }
+    if (_playing && !kNoLyrics) _smoothingTick.start();
     _durationSub = player.duration.listen((d) {
       if (!mounted) return;
       if (d != null) _duration.value = d;
@@ -292,6 +234,12 @@ class _LyricsViewState extends State<LyricsView>
     } catch (_) {
       // Best-effort: sin preferencia se queda el default.
     }
+  }
+
+  void _onLyricsClockChanged() {
+    if (!mounted) return;
+    final value = _player.lyricsClock.value;
+    if (value != _position.value) _position.value = value;
   }
 
   void _onSilenceInfoChanged() {
@@ -331,9 +279,9 @@ class _LyricsViewState extends State<LyricsView>
     LyricsView.activeActions.clear();
     LyricsView.actionsVersion.value++;
     _trackSub?.cancel();
-    _positionSub?.cancel();
     _durationSub?.cancel();
     _playingSub?.cancel();
+    _player.lyricsClock.removeListener(_onLyricsClockChanged);
     _player.preparingTrack.removeListener(_onPreparingTrack);
     _silenceSkip.removeListener(_onSilenceInfoChanged);
     _smoothingTick.dispose();

@@ -3,22 +3,18 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
+import 'package:flutter/rendering.dart' show ScrollDirection;
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../../core/synced_lyrics.dart';
 import '../../core/app_log.dart';
+import '../../core/lyrics/lyrics_timeline.dart';
+import '../../core/synced_lyrics.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../services/artwork_palette_service.dart';
+import 'lyrics_line_layout.dart';
+import 'lyrics_line_painter.dart';
 
-const String kGapMarker = '•••';
-const int _kWordSyncOffsetMs = 150;
-const double _kSweepRatio = 1.6;
-const double _kSweepLead = 0.1;
-const double _kSweepStartFrom = -0.2;
-const double _kSweepStartTo = 1.4;
-const double _kSweepEndFrom = -0.1;
-const double _kSweepEndTo = 1.5;
+export '../../core/lyrics/lyrics_timeline.dart' show kGapMarker;
 
 class LyricsDisplay extends StatefulWidget {
   final SyncedLyrics lyrics;
@@ -70,87 +66,51 @@ class LyricsDisplay extends StatefulWidget {
 class _LyricsDisplayState extends State<LyricsDisplay>
     with AutomaticKeepAliveClientMixin {
   late ScrollController _controller;
-  final Map<int, GlobalKey> _itemKeys = {};
   bool _showSyncButton = false;
   int _lastAutoScrolledIndex = -1;
   bool _userHasScrolled = false;
+  Timer? _userScrollTimer;
+  double? _layoutWidth;
+  List<double?>? _lineHeights;
+  LyricsTimeline? _heightTimeline;
+  double? _heightLayoutWidth;
+  TextScaler? _heightTextScaler;
+  TextDirection? _heightTextDirection;
 
   bool _pendingSnap = false;
 
-  bool _snapFromAttach = false;
-  List<LyricLine> _processedLines = [];
+  LyricsTimeline? _timeline;
   SyncedLyrics? _lastLyrics;
+  Duration? _timelineTotalDuration;
   bool _isSweepEnabled = false;
-
-  /// Display → original line index (null for inserted gap lines).
-  List<int?> _displayToOriginal = const [];
 
   final ValueNotifier<int> _activeIndex = ValueNotifier<int>(-1);
 
   @override
   bool get wantKeepAlive => true;
 
-  List<LyricLine> get _lines {
-    if (_lastLyrics != widget.lyrics) {
-      _lastLyrics = widget.lyrics;
-      _processedLines = _computeLinesWithGaps(widget.lyrics.lines);
-    }
-    return _processedLines;
-  }
-
   Duration get _totalDuration =>
       widget.durationNotifier?.value ?? const Duration(seconds: 5);
 
-  List<LyricLine> _computeLinesWithGaps(List<LyricLine> original) {
-    if (original.isEmpty) {
-      _displayToOriginal = const [];
-      return [];
+  LyricsTimeline get _lyricsTimeline {
+    final total = _totalDuration;
+    if (_lastLyrics != widget.lyrics || _timelineTotalDuration != total) {
+      _lastLyrics = widget.lyrics;
+      _timelineTotalDuration = total;
+      _timeline = LyricsTimeline.fromSynced(
+        widget.lyrics,
+        totalDuration: total,
+      );
     }
-    final result = <LyricLine>[];
-    final mapping = <int?>[];
-    if (original.first.timestamp.inSeconds > 10) {
-      result.add(LyricLine(timestamp: Duration.zero, text: kGapMarker));
-      mapping.add(null);
-    }
-    for (var i = 0; i < original.length; i++) {
-      result.add(original[i]);
-      mapping.add(i);
-      if (i < original.length - 1) {
-        final next = original[i + 1];
-        final chars = original[i].text.length;
-        var est = ((chars / 12.0) * 1000).toInt() + 1500;
-        final dur = (next.timestamp - original[i].timestamp).inMilliseconds;
-        if (est > dur - 1000) est = dur - 1000;
-        final approx = original[i].timestamp + Duration(milliseconds: est);
-        if (next.timestamp - approx > const Duration(seconds: 8)) {
-          result.add(LyricLine(timestamp: approx, text: kGapMarker));
-          mapping.add(null);
-        }
-      }
-    }
-    _displayToOriginal = mapping;
-    return result;
+    return _timeline!;
   }
+
+  List<LyricsTimedLine> get _lines => _lyricsTimeline.lines;
 
   // Active display index (gaps included), same semantics as
   // SyncedLyrics.getCurrentLineIndex.
   int _computeActiveDisplayIndex(Duration position) {
-    final posMs = (position - widget.lyricsOffset).inMilliseconds;
-    var exact = -1;
-    for (var i = 0; i < _lines.length; i++) {
-      if (_lines[i].timestamp.inMilliseconds <= posMs) {
-        exact = i;
-      } else {
-        break;
-      }
-    }
-    if (exact >= 0 && _lines[exact].hasWords) return exact;
-
-    final adjustedPosMs = posMs + kCurrentLineAdvance.inMilliseconds;
-    for (var i = _lines.length - 1; i >= 0; i--) {
-      if (_lines[i].timestamp.inMilliseconds <= adjustedPosMs) return i;
-    }
-    return -1;
+    return _lyricsTimeline.activeIndex(position - widget.lyricsOffset);
   }
 
   void _onPositionChanged() {
@@ -168,7 +128,6 @@ class _LyricsDisplayState extends State<LyricsDisplay>
     widget.positionNotifier.addListener(_onPositionChanged);
     _onPositionChanged();
     _loadSweepSetting();
-    for (var i = 0; i < _lines.length; i++) _itemKeys[i] = GlobalKey();
   }
 
   Future<void> _loadSweepSetting() async {
@@ -198,11 +157,12 @@ class _LyricsDisplayState extends State<LyricsDisplay>
         // Cambia el padding del ListView (4/72 embebido vs 200/200 normal):
         // el offset previo queda fuera de rango y la línea activa salta.
         _userHasScrolled = false;
+        _userScrollTimer?.cancel();
+        _userScrollTimer = null;
         _lastViewport = -1;
       }
       if (lyricsChanged) {
-        _itemKeys.clear();
-        for (var i = 0; i < _lines.length; i++) _itemKeys[i] = GlobalKey();
+        _invalidateLineHeights();
         if (!_userHasScrolled) _showSyncButton = false;
         _loadSweepSetting();
       }
@@ -223,7 +183,7 @@ class _LyricsDisplayState extends State<LyricsDisplay>
         final di = _activeIndex.value;
         if (di < 0) return;
         _lastAutoScrolledIndex = di;
-        _revealLineWhenReady(di, duration: const Duration(milliseconds: 250));
+        _animateToLine(di, duration: const Duration(milliseconds: 250));
       });
     } else if (oldWidget.audioPath != widget.audioPath ||
         oldWidget.lyricsOffset != widget.lyricsOffset) {
@@ -234,10 +194,78 @@ class _LyricsDisplayState extends State<LyricsDisplay>
   @override
   void dispose() {
     _openSnapTimer?.cancel();
+    _userScrollTimer?.cancel();
     widget.positionNotifier.removeListener(_onPositionChanged);
     _controller.removeListener(_checkButtonVisibility);
     _controller.dispose();
     super.dispose();
+  }
+
+  void _invalidateLineHeights() {
+    _lineHeights = null;
+    _heightTimeline = null;
+    _heightLayoutWidth = null;
+    _heightTextScaler = null;
+    _heightTextDirection = null;
+  }
+
+  List<double?> _ensureLineHeights() {
+    final timeline = _lyricsTimeline;
+    final width = _layoutWidth;
+    final scaler = _heightTextScaler;
+    final direction = _heightTextDirection;
+    if (_lineHeights == null ||
+        _heightTimeline != timeline ||
+        _heightLayoutWidth != width ||
+        _heightTextScaler != scaler ||
+        _heightTextDirection != direction) {
+      _heightTimeline = timeline;
+      _heightLayoutWidth = width;
+      _heightTextScaler = scaler;
+      _heightTextDirection = direction;
+      _lineHeights = List<double?>.filled(timeline.lines.length, null);
+    }
+    return _lineHeights!;
+  }
+
+  double _lineHeightFor(int index, List<double?> heights) {
+    final cached = heights[index];
+    if (cached != null) return cached;
+    final line = _lines[index];
+    final width = _layoutWidth ?? 0.0;
+    final height = measureLyricsLineHeight(
+      line: line,
+      maxWidth: math.max(0.0, width - 48.0),
+      style: kLyricsBaseStyle,
+      textDirection: _heightTextDirection ?? TextDirection.ltr,
+      textScaler: _heightTextScaler ?? TextScaler.noScaling,
+    );
+    heights[index] = height;
+    return height;
+  }
+
+  double? _centerOffsetFor(int di) {
+    if (!_controller.hasClients) return null;
+    final width = _layoutWidth;
+    if (width == null || width <= 0.0) return null;
+    final lineCount = _lines.length;
+    if (di < 0 || di >= lineCount) return null;
+
+    final heights = _ensureLineHeights();
+    final padTop = widget.embedded ? 4.0 : 200.0;
+    var top = padTop;
+    for (var i = 0; i < di; i++) {
+      top += _lineHeightFor(i, heights) + 24.0;
+    }
+    final itemHeight = _lineHeightFor(di, heights) + 24.0;
+    final viewport = _controller.position.viewportDimension;
+    final target = top + (itemHeight - viewport) * 0.5;
+    return target
+        .clamp(
+          _controller.position.minScrollExtent,
+          _controller.position.maxScrollExtent,
+        )
+        .toDouble();
   }
 
   void _checkButtonVisibility() {
@@ -246,130 +274,61 @@ class _LyricsDisplayState extends State<LyricsDisplay>
       if (_showSyncButton) setState(() => _showSyncButton = false);
       return;
     }
-    final key = _itemKeys[di];
-    if (key?.currentContext == null) {
-      if (!_showSyncButton) setState(() => _showSyncButton = true);
-      return;
-    }
-    final ro = key!.currentContext!.findRenderObject();
-    if (ro == null) return;
-    final vp = RenderAbstractViewport.of(ro);
-    final t = vp.getOffsetToReveal(ro, 0.5).offset;
+    final target = _centerOffsetFor(di);
+    if (target == null) return;
     final isFar =
-        (_controller.offset - t).abs() >
+        (_controller.offset - target).abs() >
         _controller.position.viewportDimension / 3;
     if (_showSyncButton != isFar) setState(() => _showSyncButton = isFar);
   }
 
-  /// Estima el offset que centra la línea [di] usando las líneas ya
-  /// construidas como referencia. `di * 74` es solo el TOPE de una línea de
-  /// una fila, no su centro: usarlo directo dejaba la línea activa pegada
-  /// al borde superior al abrir/restaurar a mitad de canción.
-  double _estimateLineOffset(int di) {
-    if (!_controller.hasClients) return 0;
-    final position = _controller.position;
-    final viewport = position.viewportDimension;
-    var avgHeight = 74.0;
-    var count = 0;
-    var sum = 0.0;
-    int? nearestIndex;
-    var nearestTop = 0.0;
-    var nearestHeight = 74.0;
-    for (final entry in _itemKeys.entries) {
-      final ctx = entry.value.currentContext;
-      if (ctx == null) continue;
-      final ro = ctx.findRenderObject();
-      if (ro == null || !ro.attached) continue;
-      final h = ro.paintBounds.height;
-      if (h <= 0) continue;
-      count++;
-      sum += h;
-      if (nearestIndex == null ||
-          (entry.key - di).abs() < (nearestIndex - di).abs()) {
-        nearestIndex = entry.key;
-        nearestHeight = h;
-        nearestTop = RenderAbstractViewport.of(
-          ro,
-        ).getOffsetToReveal(ro, 0.0).offset;
-      }
-    }
-    if (count > 0) avgHeight = sum / count;
-    final top = nearestIndex == null
-        ? di * avgHeight
-        : nearestTop + (di - nearestIndex) * avgHeight;
-    final target = top - (viewport - nearestHeight) * 0.5;
-    return target
-        .clamp(position.minScrollExtent, position.maxScrollExtent)
-        .toDouble();
-  }
-
-  /// Si la línea aún no está construida (p. ej. tras un salto lejano), mueve
-  /// la lista hacia su estimación y reintenta en el siguiente frame. Antes
-  /// se hacía `jumpTo(est)` + `_revealLine` en el mismo frame: el layout
-  /// todavía no había construido el destino, `_revealLine` fallaba y la
-  /// línea activa quedaba arriba/descentrada hasta el siguiente cambio.
-  void _revealLineWhenReady(
-    int di, {
-    required Duration duration,
-    int attempt = 0,
-  }) {
-    if (_revealLine(di, duration: duration)) return;
-    if (attempt >= 4 || !_controller.hasClients) return;
-    final target = _estimateLineOffset(di);
-    if ((_controller.offset - target).abs() > 0.5) {
-      _controller.jumpTo(target);
-    }
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !_controller.hasClients) return;
-      _revealLineWhenReady(di, duration: duration, attempt: attempt + 1);
-    });
-  }
-
-  /// Anima SOLO la lista interna hasta centrar la línea [di]. A diferencia
-  /// de `Scrollable.ensureVisible`, no recorre Scrollables ancestros (p. ej.
-  /// el sheet del player) ni provoca saltos en contenedores externos.
+  /// Anima SOLO la lista interna hasta centrar la línea [di]. La altura de
+  /// cada línea sale del layout cacheado (no de los widgets construidos),
+  /// así el destino es exacto aunque la línea todavía no exista en pantalla.
   bool _revealLine(int di, {required Duration duration}) {
-    if (di < 0 || di >= _itemKeys.length || !_controller.hasClients) {
-      return false;
-    }
-    final ctx = _itemKeys[di]?.currentContext;
-    if (ctx == null) return false;
-    final ro = ctx.findRenderObject();
-    if (ro == null || !ro.attached) return false;
-    final vp = RenderAbstractViewport.of(ro);
-    final target = vp
-        .getOffsetToReveal(ro, 0.5)
-        .offset
-        .clamp(
-          _controller.position.minScrollExtent,
-          _controller.position.maxScrollExtent,
-        )
-        .toDouble();
+    if (!_controller.hasClients) return false;
+    final target = _centerOffsetFor(di);
+    if (target == null) return false;
     if (duration == Duration.zero) {
       _controller.jumpTo(target);
     } else {
       _controller.animateTo(
         target,
         duration: duration,
-        curve: Curves.easeInOutCubic,
+        curve: kLyricsScrollCurve,
       );
     }
     return true;
   }
 
+  void _animateToLine(int di, {required Duration duration}) {
+    if (_revealLine(di, duration: duration)) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _revealLine(di, duration: duration);
+    });
+  }
+
+  void _cancelUserScrollTimer() {
+    _userScrollTimer?.cancel();
+    _userScrollTimer = null;
+  }
+
+  void _onUserScroll(ScrollDirection direction) {
+    if (direction == ScrollDirection.idle) return;
+    _userHasScrolled = true;
+    _cancelUserScrollTimer();
+    _userScrollTimer = Timer(const Duration(seconds: 25), () {
+      _userScrollTimer = null;
+      if (mounted && _userHasScrolled) _syncToCurrentLine();
+    });
+  }
+
   void _syncToCurrentLine() {
     final di = _activeIndex.value;
+    _cancelUserScrollTimer();
     if (di < 0 || !_controller.hasClients) return;
-    const duration = Duration(milliseconds: 600);
-    if (!_revealLine(di, duration: duration)) {
-      final target = _estimateLineOffset(di);
-      if ((_controller.offset - target).abs() > 0.5) {
-        _controller.jumpTo(target);
-      }
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _revealLineWhenReady(di, duration: duration);
-      });
-    }
+    _animateToLine(di, duration: kLyricsScrollDuration);
     _lastAutoScrolledIndex = di;
     _userHasScrolled = false;
     setState(() => _showSyncButton = false);
@@ -378,7 +337,6 @@ class _LyricsDisplayState extends State<LyricsDisplay>
   void _onViewportAttached(ScrollPosition position) {
     if (_pendingSnap) return;
     _pendingSnap = true;
-    _snapFromAttach = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _snapToCurrentLine();
     });
@@ -388,26 +346,17 @@ class _LyricsDisplayState extends State<LyricsDisplay>
   // and initial mount to ensure lyrics always start centered.
   void _snapToCurrentLine() {
     _pendingSnap = false;
+    _cancelUserScrollTimer();
     final di = _computeActiveDisplayIndex(widget.positionNotifier.value);
     _activeIndex.value = di;
     _lastAutoScrolledIndex = di;
     _userHasScrolled = false;
-    if (!_controller.hasClients) return;
+    if (mounted) setState(() => _showSyncButton = false);
+    if (!_controller.hasClients || di < 0) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !_controller.hasClients || di < 0) return;
-      final target = _estimateLineOffset(di);
-      if (_snapFromAttach || (_controller.offset - target).abs() > 400) {
-        _controller.jumpTo(target);
-      }
-      _snapFromAttach = false;
-      // El layout del nuevo offset ocurre en el siguiente frame; recién ahí
-      // se puede centrar con la geometría real de la línea.
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted || !_controller.hasClients) return;
-        _revealLineWhenReady(di, duration: Duration.zero);
-      });
+      _revealLine(di, duration: Duration.zero);
     });
-    setState(() => _showSyncButton = false);
   }
 
   // ── Centrar al ABRIR ────────────────────────────────────────────────
@@ -426,8 +375,7 @@ class _LyricsDisplayState extends State<LyricsDisplay>
     _lastViewport = vp;
     if (!wasCompact || vp < 150) return false;
     // Cruzó de colapsado a abierto: centrar la línea focus (post-frame) y
-    // de nuevo al completar la animación de altura (~220ms) cuando los
-    // renglones ya tienen su altura real (las líneas largas envuelven).
+    // de nuevo al completar la animación de altura (~220ms).
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _snapToCurrentLine();
     });
@@ -446,16 +394,7 @@ class _LyricsDisplayState extends State<LyricsDisplay>
     }
     if (di != _lastAutoScrolledIndex) {
       _lastAutoScrolledIndex = di;
-      const duration = Duration(milliseconds: 600);
-      if (!_revealLine(di, duration: duration)) {
-        final target = _estimateLineOffset(di);
-        if ((_controller.offset - target).abs() > 0.5) {
-          _controller.jumpTo(target);
-        }
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted) _revealLineWhenReady(di, duration: duration);
-        });
-      }
+      _animateToLine(di, duration: kLyricsScrollDuration);
     }
   }
 
@@ -464,235 +403,133 @@ class _LyricsDisplayState extends State<LyricsDisplay>
     super.build(context);
     countBuild('lyricsD');
     final l10n = AppLocalizations.of(context);
-    return Stack(
-      children: [
-        ShaderMask(
-          shaderCallback: (rect) => const LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [
-              Colors.transparent,
-              Colors.black,
-              Colors.black,
-              Colors.transparent,
-            ],
-            stops: [0.0, 0.1, 0.9, 1.0],
-          ).createShader(rect),
-          blendMode: BlendMode.dstIn,
-          child: NotificationListener<UserScrollNotification>(
-            onNotification: (n) {
-              if (n.direction != ScrollDirection.idle) _userHasScrolled = true;
-              return false;
-            },
-            child: NotificationListener<ScrollMetricsNotification>(
-              onNotification: _onViewportMetrics,
-              child: ScrollConfiguration(
-                behavior: ScrollConfiguration.of(
-                  context,
-                ).copyWith(scrollbars: false),
-                child: ListView.builder(
-                  controller: _controller,
-                  // Sin RepaintBoundary por línea: con Impeller (Android) el
-                  // texto rasterizado en caché y trasladado bajo el fade del
-                  // ShaderMask tiembla (los glifos saltan al desplazarse).
-                  // Al pintar las líneas directamente en la capa del ListView
-                  // se rasterizan en su posición real cada frame, igual que
-                  // cuando el karaoke está activo y repinta las líneas.
-                  addRepaintBoundaries: false,
-                  // Embebido: primer renglón a la altura del top del artwork
-                  // (aire inferior solo para el anclaje de auto-scroll);
-                  // normal: 200px arriba y abajo para centrar la línea activa.
-                  padding: widget.embedded
-                      ? const EdgeInsets.only(top: 4, bottom: 72)
-                      : const EdgeInsets.symmetric(vertical: 200),
-                  itemCount: _lines.length,
-                  itemBuilder: (context, index) {
-                    return ValueListenableBuilder<int>(
-                      valueListenable: _activeIndex,
-                      builder: (context, activeIndex, _) {
-                        final isCurrent = index == activeIndex;
-                        final line = _lines[index];
-                        final isGap = line.text == kGapMarker;
-                        final orig = index < _displayToOriginal.length
-                            ? _displayToOriginal[index]
-                            : null;
-                        final isSelected =
-                            orig != null && widget.selectedLines.contains(orig);
-                        final dimmed =
-                            widget.unselectedOpacity < 1.0 && !isSelected;
-                        final Duration endTime;
-                        if (isGap || !isCurrent) {
-                          endTime = index < _lines.length - 1
-                              ? _lines[index + 1].timestamp
-                              : _totalDuration;
-                        } else {
-                          var j = index + 1;
-                          while (j < _lines.length &&
-                              _lines[j].text == kGapMarker) {
-                            j++;
-                          }
-                          endTime = j < _lines.length
-                              ? _lines[j].timestamp
-                              : _totalDuration;
-                        }
-                        int? sweepUntilMs;
-                        if (!isGap &&
-                            line.words != null &&
-                            line.words!.isNotEmpty) {
-                          final lastStart =
-                              line.words!.last.timestamp.inMilliseconds;
-                          final lastEnd = math.max(
-                            endTime.inMilliseconds,
-                            lastStart + 600,
-                          );
-                          final lastDur = math.max(1, lastEnd - lastStart);
-                          final finishedAt =
-                              lastStart +
-                              (lastDur * (_kSweepRatio - _kSweepLead)).round() -
-                              _kWordSyncOffsetMs;
-                          sweepUntilMs = math.max(
-                            endTime.inMilliseconds,
-                            finishedAt,
-                          );
-                        }
-                        Widget lineWidget = _KaraokeLine(
-                          line: line,
-                          isCurrent: isCurrent,
-                          isGap: isGap,
-                          startTime: line.timestamp,
-                          endTime: endTime,
-                          positionNotifier: widget.positionNotifier,
-                          offset: widget.lyricsOffset,
-                          // Selected lines always paint their text WHITE
-                          // (share mode), regardless of the accent.
-                          accentColor: isSelected
-                              ? Colors.white
-                              : widget.accentColor,
-                          isSweepEnabled: _isSweepEnabled,
-                          sweepUntilMs: sweepUntilMs,
-                        );
-                        if (dimmed) {
-                          lineWidget = Opacity(
-                            opacity: widget.unselectedOpacity,
-                            child: lineWidget,
-                          );
-                        }
-                        // Share mode: a line tap SELECTS (original index)
-                        // instead of seeking; gap lines are not selectable.
-                        if (widget.onLineSelected != null) {
-                          return GestureDetector(
-                            behavior: HitTestBehavior.opaque,
-                            onTap: orig == null
-                                ? null
-                                : () => widget.onLineSelected!(orig),
-                            child: Container(
-                              key: _itemKeys[index],
-                              margin: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 2,
-                              ),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 16,
-                                vertical: 10,
-                              ),
-                              decoration: BoxDecoration(
-                                // Translucent white highlight (share mode):
-                                // keeps selection readable on any accent.
-                                color: isSelected
-                                    ? Colors.white.withValues(alpha: 0.14)
-                                    : Colors.transparent,
-                                borderRadius: BorderRadius.circular(12),
-                                border: Border.all(
-                                  color: isSelected
-                                      ? Colors.white.withValues(alpha: 0.45)
-                                      : Colors.transparent,
+    _heightTextScaler = MediaQuery.textScalerOf(context);
+    _heightTextDirection = Directionality.of(context);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        _layoutWidth = constraints.hasBoundedWidth
+            ? constraints.maxWidth
+            : MediaQuery.sizeOf(context).width;
+        return Stack(
+          children: [
+            ShaderMask(
+              shaderCallback: (rect) => const LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  Colors.transparent,
+                  Colors.black,
+                  Colors.black,
+                  Colors.transparent,
+                ],
+                stops: [0.0, 0.1, 0.9, 1.0],
+              ).createShader(rect),
+              blendMode: BlendMode.dstIn,
+              child: NotificationListener<UserScrollNotification>(
+                onNotification: (n) {
+                  _onUserScroll(n.direction);
+                  return false;
+                },
+                child: NotificationListener<ScrollMetricsNotification>(
+                  onNotification: _onViewportMetrics,
+                  child: ScrollConfiguration(
+                    behavior: ScrollConfiguration.of(
+                      context,
+                    ).copyWith(scrollbars: false),
+                    child: ListView.builder(
+                      controller: _controller,
+                      // Sin RepaintBoundary por línea: con Impeller (Android) el
+                      // texto rasterizado en caché y trasladado bajo el fade del
+                      // ShaderMask tiembla (los glifos saltan al desplazarse).
+                      // Al pintar las líneas directamente en la capa del ListView
+                      // se rasterizan en su posición real cada frame, igual que
+                      // cuando el karaoke está activo y repinta las líneas.
+                      addRepaintBoundaries: false,
+                      // Embebido: primer renglón a la altura del top del artwork
+                      // (aire inferior solo para el anclaje de auto-scroll);
+                      // normal: 200px arriba y abajo para centrar la línea activa.
+                      padding: widget.embedded
+                          ? const EdgeInsets.only(top: 4, bottom: 72)
+                          : const EdgeInsets.symmetric(vertical: 200),
+                      itemCount: _lines.length,
+                      itemBuilder: (context, index) {
+                        return ValueListenableBuilder<int>(
+                          valueListenable: _activeIndex,
+                          builder: (context, activeIndex, _) {
+                            final isCurrent = index == activeIndex;
+                            final line = _lines[index];
+                            final orig = line.originalIndex;
+                            final isSelected =
+                                orig != null &&
+                                widget.selectedLines.contains(orig);
+                            final dimmed =
+                                widget.unselectedOpacity < 1.0 && !isSelected;
+                            Widget lineWidget = _KaraokeLine(
+                              line: line,
+                              isCurrent: isCurrent,
+                              positionNotifier: widget.positionNotifier,
+                              offset: widget.lyricsOffset,
+                              // Selected lines always paint their text WHITE
+                              // (share mode), regardless of the accent.
+                              accentColor: isSelected
+                                  ? Colors.white
+                                  : widget.accentColor,
+                              isSweepEnabled: _isSweepEnabled,
+                            );
+                            if (dimmed) {
+                              lineWidget = Opacity(
+                                opacity: widget.unselectedOpacity,
+                                child: lineWidget,
+                              );
+                            }
+                            // Share mode: a line tap SELECTS (original index)
+                            // instead of seeking; gap lines are not selectable.
+                            if (widget.onLineSelected != null) {
+                              return GestureDetector(
+                                behavior: HitTestBehavior.opaque,
+                                onTap: orig == null
+                                    ? null
+                                    : () => widget.onLineSelected!(orig),
+                                child: Container(
+                                  margin: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 2,
+                                  ),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 16,
+                                    vertical: 10,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    // Translucent white highlight (share mode):
+                                    // keeps selection readable on any accent.
+                                    color: isSelected
+                                        ? Colors.white.withValues(alpha: 0.14)
+                                        : Colors.transparent,
+                                    borderRadius: BorderRadius.circular(12),
+                                    border: Border.all(
+                                      color: isSelected
+                                          ? Colors.white.withValues(alpha: 0.45)
+                                          : Colors.transparent,
+                                    ),
+                                  ),
+                                  child: lineWidget,
                                 ),
-                              ),
-                              child: lineWidget,
-                            ),
-                          );
-                        }
-                        return GestureDetector(
-                          onTap: widget.onTap != null
-                              ? () => widget.onTap!(line.timestamp)
-                              : null,
-                          behavior: HitTestBehavior.opaque,
-                          child: Container(
-                            key: _itemKeys[index],
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 24,
-                              vertical: 12,
-                            ),
-                            child: lineWidget,
-                          ),
-                        );
-                      },
-                    );
-                  },
-                ),
-              ),
-            ),
-          ),
-        ),
-        if (_showSyncButton && widget.showSyncButton)
-          Positioned(
-            bottom: 40,
-            left: 0,
-            right: 0,
-            child: Center(
-              child: Material(
-                color: Colors.transparent,
-                child: MouseRegion(
-                  cursor: SystemMouseCursors.click,
-                  child: InkWell(
-                    onTap: _syncToCurrentLine,
-                    mouseCursor: SystemMouseCursors.click,
-                    borderRadius: BorderRadius.circular(30),
-                    child: Builder(
-                      builder: (context) {
-                        // La píldora se basta sola: fondo y tinta derivan del
-                        // MISMO acento efectivo y la tinta es SIEMPRE el B/N
-                        // opuesto al fondo de la píldora (nunca color acento:
-                        // un acento cercano al umbral de luminancia quedaba
-                        // casi invisible sobre su propio B/N invertido).
-                        final effectiveAccent =
-                            widget.accentColor ??
-                            Theme.of(context).colorScheme.primary;
-                        final pillBg = widget.embedded
-                            ? effectiveAccent
-                            : ArtworkPaletteService.prefersBlackInk(
-                                effectiveAccent,
-                              )
-                            ? Colors.white
-                            : Colors.black;
-                        final ink =
-                            ArtworkPaletteService.prefersBlackInk(pillBg)
-                            ? Colors.black
-                            : Colors.white;
-                        return Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 24,
-                            vertical: 12,
-                          ),
-                          decoration: BoxDecoration(
-                            color: pillBg,
-                            borderRadius: BorderRadius.circular(30),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(Icons.sync_rounded, color: ink, size: 20),
-                              const SizedBox(width: 8),
-                              Text(
-                                l10n.syncLyrics,
-                                style: TextStyle(
-                                  color: ink,
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w600,
+                              );
+                            }
+                            return GestureDetector(
+                              onTap: widget.onTap != null
+                                  ? () => widget.onTap!(line.timestamp)
+                                  : null,
+                              behavior: HitTestBehavior.opaque,
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 24,
+                                  vertical: 12,
                                 ),
+                                child: lineWidget,
                               ),
-                            ],
-                          ),
+                            );
+                          },
                         );
                       },
                     ),
@@ -700,8 +537,80 @@ class _LyricsDisplayState extends State<LyricsDisplay>
                 ),
               ),
             ),
-          ),
-      ],
+            if (_showSyncButton && widget.showSyncButton)
+              Positioned(
+                bottom: 40,
+                left: 0,
+                right: 0,
+                child: Center(
+                  child: Material(
+                    color: Colors.transparent,
+                    child: MouseRegion(
+                      cursor: SystemMouseCursors.click,
+                      child: InkWell(
+                        onTap: _syncToCurrentLine,
+                        mouseCursor: SystemMouseCursors.click,
+                        borderRadius: BorderRadius.circular(30),
+                        child: Builder(
+                          builder: (context) {
+                            // La píldora se basta sola: fondo y tinta derivan del
+                            // MISMO acento efectivo y la tinta es SIEMPRE el B/N
+                            // opuesto al fondo de la píldora (nunca color acento:
+                            // un acento cercano al umbral de luminancia quedaba
+                            // casi invisible sobre su propio B/N invertido).
+                            final effectiveAccent =
+                                widget.accentColor ??
+                                Theme.of(context).colorScheme.primary;
+                            final pillBg = widget.embedded
+                                ? effectiveAccent
+                                : ArtworkPaletteService.prefersBlackInk(
+                                    effectiveAccent,
+                                  )
+                                ? Colors.white
+                                : Colors.black;
+                            final ink =
+                                ArtworkPaletteService.prefersBlackInk(pillBg)
+                                ? Colors.black
+                                : Colors.white;
+                            return Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 24,
+                                vertical: 12,
+                              ),
+                              decoration: BoxDecoration(
+                                color: pillBg,
+                                borderRadius: BorderRadius.circular(30),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    Icons.sync_rounded,
+                                    color: ink,
+                                    size: 20,
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Text(
+                                    l10n.syncLyrics,
+                                    style: TextStyle(
+                                      color: ink,
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        );
+      },
     );
   }
 }
@@ -710,29 +619,20 @@ class _LyricsDisplayState extends State<LyricsDisplay>
 
 // ─── _KaraokeLine ─────────────────────────────────────────────────────
 class _KaraokeLine extends StatefulWidget {
-  final LyricLine line;
+  final LyricsTimedLine line;
   final bool isCurrent;
-  final bool isGap;
-  final Duration startTime;
-  final Duration endTime;
   final ValueNotifier<Duration> positionNotifier;
   final Duration offset;
   final Color? accentColor;
   final bool isSweepEnabled;
 
-  final int? sweepUntilMs;
-
   const _KaraokeLine({
     required this.line,
     required this.isCurrent,
-    this.isGap = false,
-    required this.startTime,
-    required this.endTime,
     required this.positionNotifier,
     required this.offset,
     this.accentColor,
     this.isSweepEnabled = true,
-    this.sweepUntilMs,
   });
 
   @override
@@ -740,69 +640,6 @@ class _KaraokeLine extends StatefulWidget {
 }
 
 class _KaraokeLineState extends State<_KaraokeLine> {
-  // Tokens cacheados UNA vez por (línea, ventana): antes se recalculaban en
-  // CADA build (regex split + listas por cada línea visible a ~30Hz del
-  // ticker de posición) — trabajo puro desperdiciado que se notaba en el
-  // cambio de pista (todas las líneas visibles se reconstruyen a la vez).
-  _LineTokens? _tokens;
-
-  @override
-  void initState() {
-    super.initState();
-    _computeTokens();
-  }
-
-  @override
-  void didUpdateWidget(_KaraokeLine old) {
-    super.didUpdateWidget(old);
-    if (old.line != widget.line ||
-        old.startTime != widget.startTime ||
-        old.endTime != widget.endTime) {
-      _tokens = null;
-      _computeTokens();
-    }
-  }
-
-  void _computeTokens() {
-    final line = widget.line;
-    final lineStartMs = widget.startTime.inMilliseconds;
-    final lineEndMs = widget.endTime.inMilliseconds;
-    final words = line.words;
-
-    if (words != null && words.isNotEmpty && lineEndMs > lineStartMs) {
-      final n = words.length;
-
-      // Normalize timestamps: enforce non-decreasing order.
-      final starts = List<int>.filled(n, lineStartMs);
-      var prev = lineStartMs;
-      for (var i = 0; i < n; i++) {
-        var ws = words[i].timestamp.inMilliseconds;
-        if (ws < prev) ws = prev;
-        starts[i] = ws;
-        prev = ws;
-      }
-
-      // End times: next word's start, or 600ms grace for last word.
-      final toks = <_LineToken>[];
-      for (var i = 0; i < n; i++) {
-        final rawEnd = i < n - 1
-            ? starts[i + 1]
-            : math.max(lineEndMs, starts[i] + 600);
-        final we = math.max(rawEnd, starts[i] + 1);
-        toks.addAll(_splitTimedWord(words[i].text, starts[i], we));
-      }
-      if (toks.isNotEmpty) {
-        _tokens = _LineTokens(toks, true);
-        return;
-      }
-    }
-    // No words: plain text tokens with zero time windows.
-    _tokens = _LineTokens([
-      for (final t in line.text.split(' '))
-        if (t.isNotEmpty) _LineToken(t, 0, 0),
-    ], false);
-  }
-
   // El acento pasa CRUDO (sin aclarados): los lyrics deben usar EXACTAMENTE
   // el mismo color que el miniplayer. La legibilidad ya la resuelve el
   // contraste del fondo en cada plataforma.
@@ -817,78 +654,199 @@ class _KaraokeLineState extends State<_KaraokeLine> {
 
   Color? get accentColor => widget.accentColor;
 
-  Duration get startTime => widget.startTime;
+  Duration get startTime => widget.line.start;
 
-  Duration get endTime => widget.endTime;
+  Duration get endTime => widget.line.end;
 
   bool get isCurrent => widget.isCurrent;
 
-  bool get isGap => widget.isGap;
-
   bool get isSweepEnabled => widget.isSweepEnabled;
+
+  LyricsLineLayout? _layout;
+  List<LyricsToken>? _layoutTokens;
+  double? _layoutWidth;
+  TextDirection? _layoutDirection;
+  TextScaler? _layoutScaler;
+  LyricsLineRenderCache? _render;
+  LyricsLineLayout? _renderLayout;
+  Color? _renderActiveColor;
+  Color? _renderInactiveColor;
+
+  @override
+  void dispose() {
+    _render?.dispose();
+    super.dispose();
+  }
+
+  LyricsLineLayout _geometryFor({
+    required List<LyricsToken> tokens,
+    required double maxWidth,
+    required TextDirection direction,
+    required TextScaler scaler,
+  }) {
+    final cached = _layout;
+    if (cached != null &&
+        identical(_layoutTokens, tokens) &&
+        _layoutWidth == maxWidth &&
+        _layoutDirection == direction &&
+        _layoutScaler == scaler) {
+      return cached;
+    }
+    final layout = LyricsLineLayout.build(
+      tokens: tokens,
+      maxWidth: maxWidth,
+      style: kLyricsBaseStyle,
+      textDirection: direction,
+      textScaler: scaler,
+    );
+    _layout = layout;
+    _layoutTokens = tokens;
+    _layoutWidth = maxWidth;
+    _layoutDirection = direction;
+    _layoutScaler = scaler;
+    return layout;
+  }
+
+  LyricsLineRenderCache _renderFor(
+    LyricsLineLayout layout,
+    TextDirection direction,
+    TextScaler scaler,
+  ) {
+    final active = _activeColor;
+    final inactive = _inactiveColor;
+    final cached = _render;
+    if (cached != null &&
+        _renderLayout == layout &&
+        _renderActiveColor == active &&
+        _renderInactiveColor == inactive) {
+      return cached;
+    }
+    final render = LyricsLineRenderCache.build(
+      layout: layout,
+      baseStyle: kLyricsBaseStyle,
+      textDirection: direction,
+      textScaler: scaler,
+      activeColor: active,
+      inactiveColor: inactive,
+    );
+    cached?.dispose();
+    _render = render;
+    _renderLayout = layout;
+    _renderActiveColor = active;
+    _renderInactiveColor = inactive;
+    return render;
+  }
+
+  int _glowUntilMs(List<LyricsToken> tokens) {
+    var until = 0;
+    for (final token in tokens) {
+      final start = token.start.inMilliseconds;
+      final duration = math.max(1, token.end.inMilliseconds - start);
+      final glowDuration = math
+          .max(duration * kLyricsGlowRatio, kLyricsGlowMinMs)
+          .round();
+      final tokenUntil = start + glowDuration;
+      if (tokenUntil > until) until = tokenUntil;
+    }
+    return until;
+  }
 
   @override
   Widget build(BuildContext context) {
     countBuild('karaokeLine');
-    const baseStyle = TextStyle(
-      fontSize: 38,
-      fontWeight: FontWeight.bold,
-      height: 1.3,
-      fontFamily: 'Roboto',
-    );
-    final startTime = widget.startTime;
+    final line = widget.line;
+    final endMs = line.end.inMilliseconds;
     final isCurrent = widget.isCurrent;
-    final isGap = widget.isGap;
+    final isGap = line.isGap;
     final isSweepEnabled = widget.isSweepEnabled;
-    final sweepUntilMs = widget.sweepUntilMs;
     final offset = widget.offset;
     final positionNotifier = widget.positionNotifier;
-    final tokens = _tokens ?? computeTokens();
+    final tokens = line.tokens;
+    final karaoke = line.hasTimedWords;
 
     final currentMs = (positionNotifier.value - offset).inMilliseconds;
-    final sweepingNow =
-        isCurrent ||
-        (sweepUntilMs != null &&
-            currentMs >= startTime.inMilliseconds &&
-            currentMs < sweepUntilMs);
+    final sweepUntilMs = line.sweepUntil?.inMilliseconds;
+    final glowUntilMs = karaoke ? _glowUntilMs(tokens) : 0;
+    final activeUntilMs = math.max(
+      math.max(sweepUntilMs ?? 0, glowUntilMs),
+      endMs + kLyricsExitFadeMs,
+    );
+    final hasStarted =
+        karaoke && tokens.any((token) => token.start.inMilliseconds < endMs);
+    final exitFadingNow =
+        !isCurrent &&
+        karaoke &&
+        hasStarted &&
+        currentMs >= endMs &&
+        currentMs < endMs + kLyricsExitFadeMs;
+    final currentSweeping = isCurrent && karaoke && currentMs < activeUntilMs;
     final needsTicks = isGap
         ? (isCurrent && isSweepEnabled)
-        : (isSweepEnabled && tokens.karaoke && sweepingNow);
+        : (isSweepEnabled && (currentSweeping || exitFadingNow));
 
-    Widget buildContent(int ms) {
-      if (isGap) return _buildDots(baseStyle, ms);
-      final sweeping =
-          isCurrent ||
-          (sweepUntilMs != null &&
-              ms >= startTime.inMilliseconds &&
-              ms < sweepUntilMs);
-      if (sweeping && isSweepEnabled && tokens.karaoke) {
-        return _buildSweep(baseStyle, tokens.list, ms);
-      }
-      return _buildStatic(
-        baseStyle,
-        tokens.list,
-        isCurrent ? _activeColor : _inactiveColor,
+    Widget content;
+    if (isGap) {
+      content = needsTicks
+          ? ValueListenableBuilder<Duration>(
+              valueListenable: positionNotifier,
+              builder: (context, position, _) => _buildDots(
+                kLyricsBaseStyle,
+                (position - offset).inMilliseconds,
+              ),
+            )
+          : _buildDots(kLyricsBaseStyle, currentMs);
+    } else {
+      content = LayoutBuilder(
+        builder: (context, constraints) {
+          final width = constraints.hasBoundedWidth
+              ? constraints.maxWidth
+              : MediaQuery.sizeOf(context).width;
+          final direction = Directionality.of(context);
+          final scaler = MediaQuery.textScalerOf(context);
+          final geometry = _geometryFor(
+            tokens: tokens,
+            maxWidth: width,
+            direction: direction,
+            scaler: scaler,
+          );
+          final render = _renderFor(geometry, direction, scaler);
+
+          Widget buildForMs(int ms) {
+            return Semantics(
+              label: line.text,
+              child: SizedBox(
+                width: double.infinity,
+                height: geometry.height,
+                child: CustomPaint(
+                  painter: LyricsLinePainter(
+                    cache: render,
+                    line: line,
+                    isCurrent: isCurrent,
+                    isSweepEnabled: isSweepEnabled,
+                    currentMs: ms,
+                  ),
+                ),
+              ),
+            );
+          }
+
+          return needsTicks
+              ? ValueListenableBuilder<Duration>(
+                  valueListenable: positionNotifier,
+                  builder: (context, position, _) =>
+                      buildForMs((position - offset).inMilliseconds),
+                )
+              : buildForMs(currentMs);
+        },
       );
     }
 
-    // Highlight (isCurrent) is independent of sweep (this line finishes
-    // even after losing focus).
     return AnimatedScale(
-      scale: isCurrent ? 1.05 : 1.0,
-      duration: const Duration(milliseconds: 500),
-      curve: Curves.easeOutQuad,
+      scale: isCurrent ? 1.0 : 0.95,
+      duration: kLyricsLineScaleDuration,
+      curve: kLyricsLineScaleCurve,
       alignment: Alignment.centerLeft,
-      child: SizedBox(
-        width: double.infinity,
-        child: needsTicks
-            ? ValueListenableBuilder<Duration>(
-                valueListenable: positionNotifier,
-                builder: (context, position, _) =>
-                    buildContent((position - offset).inMilliseconds),
-              )
-            : buildContent(currentMs),
-      ),
+      child: SizedBox(width: double.infinity, child: content),
     );
   }
 
@@ -926,8 +884,8 @@ class _KaraokeLineState extends State<_KaraokeLine> {
           progress = (currentMs - wStart) / math.max(1, wEnd - wStart);
         }
         children.add(
-          _KaraokeWord(
-            word: dot,
+          _SweepDot(
+            text: dot,
             progress: progress.clamp(0.0, 1.0),
             style: baseStyle,
             activeColor: _activeColor,
@@ -944,227 +902,34 @@ class _KaraokeLineState extends State<_KaraokeLine> {
       );
     }
   }
-
-  // Fallback: solo debería usarse si initState aún no corrió (no en la
-  // práctica); mantiene el cálculo disponible por seguridad.
-  // Splits provider words on internal spaces to normalize layout.
-  _LineTokens computeTokens() {
-    final line = widget.line;
-    final words = line.words;
-    final lineStartMs = startTime.inMilliseconds;
-    final lineEndMs = endTime.inMilliseconds;
-
-    if (words != null && words.isNotEmpty && lineEndMs > lineStartMs) {
-      final n = words.length;
-
-      // Normalize timestamps: enforce non-decreasing order.
-      final starts = List<int>.filled(n, lineStartMs);
-      var prev = lineStartMs;
-      for (var i = 0; i < n; i++) {
-        var ws = words[i].timestamp.inMilliseconds;
-        if (ws < prev) ws = prev;
-        starts[i] = ws;
-        prev = ws;
-      }
-
-      // End times: next word's start, or 600ms grace for last word.
-      final toks = <_LineToken>[];
-      for (var i = 0; i < n; i++) {
-        final rawEnd = i < n - 1
-            ? starts[i + 1]
-            : math.max(lineEndMs, starts[i] + 600);
-        final we = math.max(rawEnd, starts[i] + 1);
-        toks.addAll(_splitTimedWord(words[i].text, starts[i], we));
-      }
-      if (toks.isNotEmpty) return _LineTokens(toks, true);
-    }
-    // No words: plain text tokens with zero time windows.
-    return _LineTokens([
-      for (final t in line.text.split(' '))
-        if (t.isNotEmpty) _LineToken(t, 0, 0),
-    ], false);
-  }
-
-  // Smooth sweep driven by real timestamps (no animation builders).
-  Widget _buildSweep(
-    TextStyle baseStyle,
-    List<_LineToken> tokens,
-    int currentMs,
-  ) {
-    {
-      final List<Widget> wordWidgets = [];
-      for (var i = 0; i < tokens.length; i++) {
-        final label = tokens[i].text + (i < tokens.length - 1 ? ' ' : '');
-        final wStartMs = tokens[i].startMs;
-        final wEndMs = tokens[i].endMs;
-        final wordDuration = math.max(1, wEndMs - wStartMs).toDouble();
-        final e = (currentMs + _kWordSyncOffsetMs - wStartMs).toDouble();
-        final sweepDuration = wordDuration * _kSweepRatio;
-        final p = sweepDuration <= 0
-            ? 1.0
-            : ((e + wordDuration * _kSweepLead) / sweepDuration).clamp(
-                0.0,
-                1.0,
-              );
-        final rampStart =
-            _kSweepStartFrom + (_kSweepStartTo - _kSweepStartFrom) * p;
-        final rampEnd = _kSweepEndFrom + (_kSweepEndTo - _kSweepEndFrom) * p;
-
-        wordWidgets.add(
-          _KaraokeWord(
-            word: label,
-            rampStart: rampStart,
-            rampEnd: rampEnd,
-            style: baseStyle,
-            activeColor: _activeColor,
-            inactiveColor: _inactiveColor,
-          ),
-        );
-      }
-
-      return Wrap(
-        alignment: WrapAlignment.start,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        spacing: 0.0,
-        runSpacing: 4.0,
-        children: wordWidgets,
-      );
-    }
-  }
-
-  Widget _buildStatic(
-    TextStyle baseStyle,
-    List<_LineToken> tokens,
-    Color color,
-  ) {
-    return Wrap(
-      alignment: WrapAlignment.start,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      spacing: 0.0,
-      runSpacing: 4.0,
-      children: [
-        for (int i = 0; i < tokens.length; i++)
-          Text(
-            tokens[i].text + (i < tokens.length - 1 ? ' ' : ''),
-            style: baseStyle.copyWith(color: color),
-          ),
-      ],
-    );
-  }
 }
 
-/// Line tokens with word-by-word timing.
-class _LineTokens {
-  final List<_LineToken> list;
-  final bool karaoke;
-  const _LineTokens(this.list, this.karaoke);
-}
+// ─── _SweepDot ───────────────────────────────────────────────────────
 
-/// Single token with time window.
-class _LineToken {
+class _SweepDot extends StatelessWidget {
   final String text;
-  final int startMs;
-  final int endMs;
-  const _LineToken(this.text, this.startMs, this.endMs);
-}
-
-List<_LineToken> _splitTimedWord(String text, int startMs, int endMs) {
-  final pieces = RegExp(r'\S+').allMatches(text).map((m) => m.group(0)!).toList();
-  if (pieces.isEmpty) return const [];
-  final total = pieces.fold<int>(0, (sum, piece) => sum + piece.runes.length);
-  if (total <= 0) return const [];
-  final duration = math.max(1, endMs - startMs);
-  final tokens = <_LineToken>[];
-  var cursor = 0;
-  for (final piece in pieces) {
-    final n = piece.runes.length;
-    final start = startMs + (duration * cursor / total).round();
-    final end = startMs + (duration * (cursor + n) / total).round();
-    tokens.add(_LineToken(piece, start, math.max(start + 1, end)));
-    cursor += n;
-  }
-  return tokens;
-}
-
-// ─── _KaraokeWord ─────────────────────────────────────────────────────
-
-class _KaraokeWord extends StatelessWidget {
-  final String word;
   final double progress;
-  final double? rampStart;
-  final double? rampEnd;
   final TextStyle style;
   final Color activeColor;
   final Color inactiveColor;
 
-  const _KaraokeWord({
-    required this.word,
-    this.progress = 0.0,
-    this.rampStart,
-    this.rampEnd,
+  const _SweepDot({
+    required this.text,
+    required this.progress,
     required this.style,
     required this.activeColor,
     required this.inactiveColor,
-  }) : assert((rampStart == null) == (rampEnd == null));
+  });
 
   @override
   Widget build(BuildContext context) {
     countBuild('karaokeWord');
-    final rs = rampStart;
-    final re = rampEnd;
-    if (rs != null && re != null) {
-      if (rs >= 1.0) {
-        return Text(word, style: style.copyWith(color: activeColor));
-      }
-      if (re <= 0.0) {
-        return Text(word, style: style.copyWith(color: inactiveColor));
-      }
-      final span = re - rs;
-      Color sample(double x) {
-        final lit = span <= 0
-            ? 1.0
-            : ((re - x) / span).clamp(0.0, 1.0).toDouble();
-        return Color.lerp(inactiveColor, activeColor, lit)!;
-      }
-
-      final stops = <double>[0.0];
-      final colors = <Color>[sample(0.0)];
-      final lo = rs.clamp(0.0, 1.0).toDouble();
-      final hi = re.clamp(0.0, 1.0).toDouble();
-      if (lo > 0.0 && lo < 1.0 && lo != stops.last) {
-        stops.add(lo);
-        colors.add(sample(lo));
-      }
-      if (hi > 0.0 && hi < 1.0 && hi > stops.last) {
-        stops.add(hi);
-        colors.add(sample(hi));
-      }
-      if (stops.last < 1.0) {
-        stops.add(1.0);
-        colors.add(sample(1.0));
-      }
-
-      return ShaderMask(
-        shaderCallback: (rect) {
-          return LinearGradient(
-            colors: colors,
-            stops: stops,
-            begin: Alignment.centerLeft,
-            end: Alignment.centerRight,
-            tileMode: TileMode.clamp,
-          ).createShader(rect);
-        },
-        blendMode: BlendMode.srcIn,
-        child: Text(word, style: style.copyWith(color: Colors.white)),
-      );
-    }
-
     final p = progress.clamp(0.0, 1.0);
     if (p >= 1.0) {
-      return Text(word, style: style.copyWith(color: activeColor));
+      return Text(text, style: style.copyWith(color: activeColor));
     }
     if (p <= 0.0) {
-      return Text(word, style: style.copyWith(color: inactiveColor));
+      return Text(text, style: style.copyWith(color: inactiveColor));
     }
     return ShaderMask(
       shaderCallback: (rect) {
@@ -1175,19 +940,14 @@ class _KaraokeWord extends StatelessWidget {
             activeColor.withValues(alpha: 0.6),
             inactiveColor,
           ],
-          stops: [
-            0.0,
-            math.max(0.0, p - 0.15),
-            p,
-            math.min(1.0, p + 0.15),
-          ],
+          stops: [0.0, math.max(0.0, p - 0.15), p, math.min(1.0, p + 0.15)],
           begin: Alignment.centerLeft,
           end: Alignment.centerRight,
           tileMode: TileMode.clamp,
         ).createShader(rect);
       },
       blendMode: BlendMode.srcIn,
-      child: Text(word, style: style.copyWith(color: Colors.white)),
+      child: Text(text, style: style.copyWith(color: Colors.white)),
     );
   }
 }

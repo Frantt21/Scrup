@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:scrup/core/synced_lyrics.dart';
 import 'package:scrup/l10n/generated/app_localizations.dart';
 import 'package:scrup/ui/widgets/lyrics_display.dart';
+import 'package:scrup/ui/widgets/lyrics_line_painter.dart';
 
 /// Regresión: la línea ACTIVA (sweep) debe renderizar exactamente los mismos
 /// tokens que la estática. Los proveedores word-by-word traen espacios dobles
@@ -47,12 +48,17 @@ void main() {
     );
   }
 
-  /// Une el texto visible de la línea karaoke (Texts con fontSize 38).
+  /// Une el texto visible de la línea karaoke desde el layout del painter.
   String joinedLineText(WidgetTester tester) {
-    final texts = tester.widgetList<Text>(
-      find.byWidgetPredicate((w) => w is Text && w.style?.fontSize == 38),
+    final paints = tester.widgetList<CustomPaint>(
+      find.byWidgetPredicate(
+        (w) => w is CustomPaint && w.painter is LyricsLinePainter,
+      ),
     );
-    return texts.map((t) => t.data ?? '').join();
+    return paints
+        .expand((p) => (p.painter as LyricsLinePainter).cache.glyphs)
+        .map((g) => g.placed.token.text)
+        .join(' ');
   }
 
   testWidgets('línea estática renderiza tokens limpios', (tester) async {
@@ -233,7 +239,7 @@ void main() {
 
       final active = tester
           .widgetList<AnimatedScale>(find.byType(AnimatedScale))
-          .where((w) => w.scale > 1.01)
+          .where((w) => (w.scale - 1.0).abs() < 1e-6)
           .toList();
       expect(active, hasLength(1));
       final rect = tester.getRect(find.byWidget(active.first));
@@ -433,6 +439,150 @@ void main() {
         greaterThan(start + 100),
         reason: 'el ShaderMask no debe bloquear el scroll',
       );
+    });
+
+    testWidgets('la línea activa escala 1.0 y el resto 0.95 en 166 ms', (
+      tester,
+    ) async {
+      final sy = SyncedLyrics(
+        songTitle: 'Tema',
+        artist: 'Artista',
+        lines: [
+          for (var i = 0; i < 8; i++)
+            LyricLine(
+              timestamp: Duration(seconds: i * 2),
+              text: 'Línea $i',
+            ),
+        ],
+      );
+      final position = ValueNotifier<Duration>(Duration.zero);
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: SizedBox(
+              width: 360,
+              height: 500,
+              child: LyricsDisplay(
+                lyrics: sy,
+                positionNotifier: position,
+                embedded: true,
+                sweepEnabled: false,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final scales = tester.widgetList<AnimatedScale>(
+        find.byType(AnimatedScale),
+      );
+      expect(scales.length, greaterThan(1));
+      expect(
+        scales.every((w) => w.duration == kLyricsLineScaleDuration),
+        isTrue,
+      );
+      expect(scales.every((w) => w.curve == kLyricsLineScaleCurve), isTrue);
+      expect(scales.where((w) => (w.scale - 1.0).abs() < 1e-6), hasLength(1));
+      expect(
+        scales.where((w) => (w.scale - 0.95).abs() < 1e-6).length,
+        scales.length - 1,
+      );
+    });
+
+    testWidgets('líneas de varias filas se centran con alturas exactas', (
+      tester,
+    ) async {
+      final sy = SyncedLyrics(
+        songTitle: 'Tema',
+        artist: 'Artista',
+        lines: [
+          for (var i = 0; i < 60; i++)
+            LyricLine(
+              timestamp: Duration(seconds: i * 2),
+              text:
+                  'Línea número $i de la canción con texto bastante largo para ocupar varias filas',
+            ),
+        ],
+      );
+      final position = ValueNotifier<Duration>(const Duration(seconds: 60));
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: SizedBox(
+              width: 360,
+              height: 500,
+              child: LyricsDisplay(
+                lyrics: sy,
+                positionNotifier: position,
+                embedded: true,
+                sweepEnabled: false,
+                showSyncButton: false,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final active = tester
+          .widgetList<AnimatedScale>(find.byType(AnimatedScale))
+          .where((w) => (w.scale - 1.0).abs() < 1e-6)
+          .toList();
+      expect(active, hasLength(1));
+      final rect = tester.getRect(find.byWidget(active.first));
+      final viewport = tester.getRect(find.byType(ListView));
+      expect(rect.height, greaterThan(70.0));
+      expect((rect.center.dy - viewport.center.dy).abs(), lessThan(2.0));
+    });
+
+    testWidgets('el auto-scroll anima 750 ms (no termina a los 650 ms)', (
+      tester,
+    ) async {
+      final sy = SyncedLyrics(
+        songTitle: 'Tema',
+        artist: 'Artista',
+        lines: [
+          for (var i = 0; i < 30; i++)
+            LyricLine(
+              timestamp: Duration(seconds: i * 2),
+              text: 'Línea $i',
+            ),
+        ],
+      );
+      final position = ValueNotifier<Duration>(const Duration(seconds: 30));
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: SizedBox(
+              width: 360,
+              height: 500,
+              child: LyricsDisplay(
+                lyrics: sy,
+                positionNotifier: position,
+                embedded: true,
+                sweepEnabled: false,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final scrollable = tester.state<ScrollableState>(
+        find.byType(Scrollable).first,
+      );
+      final start = scrollable.position.pixels;
+      position.value = const Duration(seconds: 32);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 650));
+      expect(scrollable.position.pixels, greaterThan(start));
+      expect(scrollable.position.isScrollingNotifier.value, isTrue);
+      await tester.pumpAndSettle();
+      expect(scrollable.position.isScrollingNotifier.value, isFalse);
     });
   });
 }
