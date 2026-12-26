@@ -84,6 +84,8 @@ class AuthService extends ChangeNotifier {
   UserProfile? _profile;
   bool _loadingProfile = false;
   bool _disposed = false;
+  String? _profileLoadUserId;
+  Future<void>? _profileLoadFuture;
   String? _deepLinkErrorCode;
   StreamSubscription<AuthState>? _authSub;
 
@@ -165,12 +167,13 @@ class AuthService extends ChangeNotifier {
         }
       },
     );
-    await _handleUser(c.auth.currentUser);
+    await _handleUser(c.auth.currentUser, waitForProfile: false);
   }
 
-  Future<void> _handleUser(User? user) async {
+  Future<void> _handleUser(User? user, {bool waitForProfile = true}) async {
     if (_disposed) return;
-    if (user?.id == _user?.id && _profile != null) {
+    final sameUser = user != null && user.id == _user?.id;
+    if (sameUser && _profile != null) {
       _user = user;
       return;
     }
@@ -181,16 +184,40 @@ class AuthService extends ChangeNotifier {
       _notify();
       return;
     }
-    final cached = await _readCachedProfile(user.id);
-    if (!_disposed && _user?.id == user.id) {
-      _profile = cached;
-      _loadingProfile = true;
-      _notify();
+    if (!sameUser) {
+      _profile = null;
+      _loadingProfile = false;
     }
-    await _loadProfile(user);
+    if (_profile == null) {
+      final cached = await _readCachedProfile(user.id);
+      if (_disposed || _user?.id != user.id) return;
+      _profile = cached;
+    }
+    _loadingProfile = true;
+    _notify();
+    if (waitForProfile) {
+      await _loadProfile(user);
+    } else {
+      unawaited(_loadProfile(user));
+    }
   }
 
-  Future<void> _loadProfile(User user) async {
+  Future<void> _loadProfile(User user) {
+    final existing = _profileLoadFuture;
+    if (existing != null && _profileLoadUserId == user.id) return existing;
+    final future = _loadProfileNow(user);
+    _profileLoadUserId = user.id;
+    _profileLoadFuture = future;
+    future.whenComplete(() {
+      if (identical(_profileLoadFuture, future)) {
+        _profileLoadFuture = null;
+        _profileLoadUserId = null;
+      }
+    });
+    return future;
+  }
+
+  Future<void> _loadProfileNow(User user) async {
     final c = _client;
     if (c == null) return;
     try {
@@ -198,7 +225,8 @@ class AuthService extends ChangeNotifier {
           .from('profiles')
           .select('id, username, nickname, avatar_url, preferences')
           .eq('id', user.id)
-          .maybeSingle();
+          .maybeSingle()
+          .timeout(const Duration(seconds: 8));
       if (data == null) {
         final meta = user.userMetadata ?? const <String, dynamic>{};
         final username = (meta['username'] as String? ?? '')
@@ -214,7 +242,8 @@ class AuthService extends ChangeNotifier {
                 'nickname': nickname,
               })
               .select('id, username, nickname, avatar_url, preferences')
-              .maybeSingle();
+              .maybeSingle()
+              .timeout(const Duration(seconds: 8));
         }
       }
       if (data != null) {
@@ -225,7 +254,7 @@ class AuthService extends ChangeNotifier {
       }
     } catch (_) {
     } finally {
-      if (!_disposed) {
+      if (!_disposed && _user?.id == user.id) {
         _loadingProfile = false;
         _notify();
       }

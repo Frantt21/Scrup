@@ -29,7 +29,9 @@ class UserSyncService extends ChangeNotifier with WidgetsBindingObserver {
   final PaletteCacheStore? paletteCache;
 
   Timer? _timer;
+  Timer? _startupSyncTimer;
   Timer? _manualCooldownTimer;
+  bool _startupDelayElapsed = false;
   bool _started = false;
   bool _running = false;
   bool _disposed = false;
@@ -55,12 +57,23 @@ class UserSyncService extends ChangeNotifier with WidgetsBindingObserver {
     _started = true;
     WidgetsBinding.instance.addObserver(this);
     auth.addListener(_onAuthChanged);
-    _onAuthChanged();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_disposed) return;
+      _startupSyncTimer = Timer(const Duration(seconds: 3), () {
+        _startupSyncTimer = null;
+        _startupDelayElapsed = true;
+        if (!_disposed) _onAuthChanged();
+      });
+    });
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state != AppLifecycleState.resumed || !auth.isSignedIn) return;
+    if (state != AppLifecycleState.resumed ||
+        !auth.isSignedIn ||
+        !_startupDelayElapsed) {
+      return;
+    }
     final last = _lastSyncedAt;
     if (last == null ||
         DateTime.now().difference(last) >= const Duration(seconds: 10)) {
@@ -74,7 +87,7 @@ class UserSyncService extends ChangeNotifier with WidgetsBindingObserver {
       _timer ??= Timer.periodic(syncInterval, (_) => unawaited(syncNow()));
       // AuthService notifica también al cargar el perfil; solo un sync
       // inmediato cuando cambia el usuario autenticado.
-      if (_syncedUid != uid) {
+      if (_syncedUid != uid && _startupDelayElapsed) {
         _syncedUid = uid;
         _lastManualSyncAt = null;
         _manualCooldownTimer?.cancel();
@@ -100,6 +113,7 @@ class UserSyncService extends ChangeNotifier with WidgetsBindingObserver {
     final client = auth.client;
     final uid = auth.userId;
     if (client == null || uid == null) return;
+    _syncedUid = uid;
     if (manual) {
       final last = _lastManualSyncAt;
       if (last != null &&
@@ -421,6 +435,7 @@ class UserSyncService extends ChangeNotifier with WidgetsBindingObserver {
   void dispose() {
     _disposed = true;
     _timer?.cancel();
+    _startupSyncTimer?.cancel();
     _manualCooldownTimer?.cancel();
     if (_started) {
       WidgetsBinding.instance.removeObserver(this);

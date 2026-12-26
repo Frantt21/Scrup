@@ -601,28 +601,48 @@ class AppDatabase extends _$AppDatabase {
     return _trackFromRow(row);
   }
 
-  /// Canciones reproducidas recientemente (home offline). Deduplicadas por
-  /// id: cada canción aparece una vez, con la reproducción más reciente. El
-  /// historial se limita a 60 días, así que leemos todo y deduplicamos en
-  /// memoria.
-  Stream<List<Track>> watchRecentlyPlayed({int limit = 30}) {
-    final query =
-        (select(history)..orderBy([(h) => OrderingTerm.desc(h.playedAt)])).join(
-          [innerJoin(tracks, tracks.id.equalsExp(history.trackId))],
-        );
-
-    return query.watch().map((rows) {
-      final seen = <String>{};
-      final result = <Track>[];
+  Future<List<Track>> getCachedTracks(List<String> ids) async {
+    if (ids.isEmpty) return const [];
+    final uniqueIds = ids.toSet().toList(growable: false);
+    final byId = <String, Track>{};
+    const chunkSize = 400;
+    for (var i = 0; i < uniqueIds.length; i += chunkSize) {
+      final end = i + chunkSize < uniqueIds.length
+          ? i + chunkSize
+          : uniqueIds.length;
+      final rows = await (select(
+        tracks,
+      )..where((t) => t.id.isIn(uniqueIds.sublist(i, end)))).get();
       for (final row in rows) {
-        final track = _trackFromRow(row.readTable(tracks));
-        if (seen.add(track.id)) {
-          result.add(track);
-          if (result.length >= limit) break;
-        }
+        final track = _trackFromRow(row);
+        byId[track.id] = track;
       }
-      return result;
-    });
+    }
+    final result = <Track>[];
+    for (final id in ids) {
+      final track = byId[id];
+      if (track != null) result.add(track);
+    }
+    return result;
+  }
+
+  /// Canciones reproducidas recientemente (home offline). Deduplicadas por
+  /// id: cada canción aparece una vez, con la reproducción más reciente.
+  Stream<List<Track>> watchRecentlyPlayed({int limit = 30}) {
+    final query = select(
+      tracks,
+    ).join([innerJoin(history, history.trackId.equalsExp(tracks.id))]);
+    query
+      ..groupBy([tracks.id])
+      ..orderBy([
+        OrderingTerm.desc(history.playedAt.max()),
+        OrderingTerm.desc(history.id.max()),
+      ])
+      ..limit(limit);
+
+    return query.watch().map(
+      (rows) => [for (final row in rows) _trackFromRow(row.readTable(tracks))],
+    );
   }
 
   // ── historial ──────────────────────────────────────────────────────

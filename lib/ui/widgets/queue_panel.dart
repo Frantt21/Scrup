@@ -143,15 +143,26 @@ class QueueSheet extends StatelessWidget {
     // Fondo SÓLIDO con el mismo tono que los botones del player móvil:
     // overlay blanco/negro al 10% compuesto sobre el color real del player
     // (acento del artwork, o surfaceContainerHigh en idle).
-    final accent = context.read<ThemeController>().accentColor;
-    final darkContent = accent != null &&
-        ArtworkPaletteService.prefersBlackInk(accent);
-    final overlayBase = darkContent ? Colors.black : Colors.white;
-    final playerBase =
-        accent ?? theme.colorScheme.surfaceContainerHigh;
-    final bg = Color.alphaBlend(
-      overlayBase.withValues(alpha: 0.10),
-      playerBase,
+    final accent = context.watch<ThemeController>().accentColor;
+    final darkContent =
+        accent != null && ArtworkPaletteService.prefersBlackInk(accent);
+    final fg = darkContent ? Colors.black : Colors.white;
+    final playerBase = accent ?? theme.colorScheme.surfaceContainerHigh;
+    final bg = Color.alphaBlend(fg.withValues(alpha: 0.10), playerBase);
+    final sheetTheme = theme.copyWith(
+      colorScheme: theme.colorScheme.copyWith(
+        primary: fg,
+        onPrimary: darkContent ? Colors.white : Colors.black,
+        onSurface: fg,
+        onSurfaceVariant: fg.withValues(alpha: 0.72),
+        outlineVariant: fg,
+        surfaceContainerHighest: Color.alphaBlend(
+          fg.withValues(alpha: 0.12),
+          bg,
+        ),
+      ),
+      iconTheme: theme.iconTheme.copyWith(color: fg),
+      textTheme: theme.textTheme.apply(bodyColor: fg, displayColor: fg),
     );
 
     return Container(
@@ -175,16 +186,22 @@ class QueueSheet extends StatelessWidget {
                   height: 4,
                   child: DecoratedBox(
                     decoration: BoxDecoration(
-                      color: darkContent
-                          ? Colors.black.withValues(alpha: 0.6)
-                          : Colors.white.withValues(alpha: 0.6),
+                      color: fg.withValues(alpha: 0.6),
                       borderRadius: const BorderRadius.all(Radius.circular(2)),
                     ),
                   ),
                 ),
               ),
               Flexible(
-                child: _QueueBody(player: player, theme: theme, l10n: l10n),
+                child: Theme(
+                  data: sheetTheme,
+                  child: _QueueBody(
+                    player: player,
+                    theme: sheetTheme,
+                    l10n: l10n,
+                    monochrome: true,
+                  ),
+                ),
               ),
             ],
           ),
@@ -259,11 +276,16 @@ class _QueueBody extends StatelessWidget {
   /// Switches the container to the now-playing panel.
   final VoidCallback? onToggleNowPlaying;
 
+  /// Fuerza texto e iconos en blanco/negro (sheet móvil) en vez de teñirlos
+  /// con el acento de cada pista (panel de escritorio).
+  final bool monochrome;
+
   const _QueueBody({
     required this.player,
     required this.theme,
     required this.l10n,
     this.onToggleNowPlaying,
+    this.monochrome = false,
   });
 
   @override
@@ -387,6 +409,7 @@ class _QueueBody extends StatelessWidget {
                                       canDrag: !(hasCurrent && i == 0),
                                       isCurrent: isCurrent,
                                       isPlaying: playing && isCurrent,
+                                      monochrome: monochrome,
                                       track: track,
                                     );
                                   },
@@ -457,6 +480,7 @@ class _QueueTrackRow extends StatefulWidget {
   final Track track;
   final bool isCurrent;
   final bool isPlaying;
+  final bool monochrome;
 
   const _QueueTrackRow({
     super.key,
@@ -466,6 +490,7 @@ class _QueueTrackRow extends StatefulWidget {
     required this.track,
     required this.isCurrent,
     required this.isPlaying,
+    this.monochrome = false,
   });
 
   @override
@@ -482,7 +507,7 @@ class _QueueTrackRowState extends State<_QueueTrackRow> {
   @override
   void initState() {
     super.initState();
-    unawaited(_resolveAccent());
+    if (!widget.monochrome) unawaited(_resolveAccent());
   }
 
   Future<void> _resolveAccent() async {
@@ -518,7 +543,7 @@ class _QueueTrackRowState extends State<_QueueTrackRow> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final player = context.read<PlayerService>();
-    final accent = _accent;
+    final accent = widget.monochrome ? null : _accent;
     return MouseRegion(
       cursor: SystemMouseCursors.basic,
       onEnter: (_) => setState(() => _hovered = true),

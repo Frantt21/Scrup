@@ -101,9 +101,12 @@ class YtDlpHandler(private val context: Context) {
         when (call.method) {
             "ytdlpInit" -> {
                 CoroutineScope(Dispatchers.IO).launch {
-                    initAndUpdate()
+                    init()
                     withContext(Dispatchers.Main) {
                         result.success(initialized)
+                    }
+                    if (initialized) {
+                        maybeUpdateYtDlp()
                     }
                 }
             }

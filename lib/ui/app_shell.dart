@@ -1092,7 +1092,7 @@ class _AppShellState extends State<AppShell> {
     final openArtist = _openArtist;
     return Stack(
       children: [
-        IndexedStack(
+        _LazyIndexedStack(
           // Slots: 0 home, 1 búsqueda, 2 playlist, 3 ajustes, 4 letras,
           // 5 ARTISTA, 6 RECAP, 7 USUARIO. El canal del artista se monta
           // DENTRO del shell en ambas plataformas.
@@ -1201,7 +1201,7 @@ class _AppShellState extends State<AppShell> {
     final openArtist = _openArtist;
     final content = Stack(
       children: [
-        IndexedStack(
+        _LazyIndexedStack(
           // Orden de slots: 0 home, 1 búsqueda, 2 librería, 3 playlist,
           // 4 ajustes, 5 letras, 6 ARTISTA, 7 recap, 8 usuario.
           index: _showUser
@@ -1762,6 +1762,49 @@ class _CollapsedMiniPlayerButton extends StatelessWidget {
           },
         );
       },
+    );
+  }
+}
+
+class _LazyIndexedStack extends StatefulWidget {
+  final int index;
+  final List<Widget> children;
+
+  const _LazyIndexedStack({required this.index, required this.children});
+
+  @override
+  State<_LazyIndexedStack> createState() => _LazyIndexedStackState();
+}
+
+class _LazyIndexedStackState extends State<_LazyIndexedStack> {
+  final Set<int> _activated = {};
+
+  @override
+  void initState() {
+    super.initState();
+    _activate(widget.index);
+  }
+
+  @override
+  void didUpdateWidget(covariant _LazyIndexedStack oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _activate(widget.index);
+  }
+
+  void _activate(int index) {
+    if (index >= 0 && index < widget.children.length) {
+      _activated.add(index);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return IndexedStack(
+      index: widget.index,
+      children: [
+        for (var i = 0; i < widget.children.length; i++)
+          _activated.contains(i) ? widget.children[i] : const SizedBox.shrink(),
+      ],
     );
   }
 }
