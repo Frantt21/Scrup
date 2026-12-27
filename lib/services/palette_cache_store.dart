@@ -52,44 +52,40 @@ class PaletteCacheStore {
   static Future<PaletteCacheStore> load(AppDatabase db) async {
     final store = PaletteCacheStore._(db);
 
-    // Version invalidation
-    try {
-      final versionRow = await db.allPalettes();
-      final hasVersion = versionRow.any((r) => r.id == _versionKey);
-      if (hasVersion) {
-        final saved = versionRow.firstWhere((r) => r.id == _versionKey);
-        if (saved.c1 != _cacheVersion) {
-          await db.customStatement('DELETE FROM palette_cache');
-          await db.upsertPalette(_versionKey, [_cacheVersion]);
-        }
-      } else {
-        await db.customStatement('DELETE FROM palette_cache');
-        await db.upsertPalette(_versionKey, [_cacheVersion]);
-      }
-    } catch (_) {}
-
     try {
       final rows = await db.allPalettes();
+      PaletteRow? versionRow;
       for (final row in rows) {
-        final id = row.id;
-        if (id == _versionKey) continue; // metadata, no color
-        if (row.c2 == null && row.c3 == null) {
-          if (id.startsWith(_trioPrefix) || id.startsWith(_accentSuffix)) {
-            store._colors[id] = row.c1 & 0xFFFFFFFF;
+        if (row.id == _versionKey) {
+          versionRow = row;
+          break;
+        }
+      }
+      if (versionRow == null || versionRow.c1 != _cacheVersion) {
+        await db.customStatement('DELETE FROM palette_cache');
+        await db.upsertPalette(_versionKey, [_cacheVersion]);
+      } else {
+        for (final row in rows) {
+          final id = row.id;
+          if (id == _versionKey) continue; // metadata, no color
+          if (row.c2 == null && row.c3 == null) {
+            if (id.startsWith(_trioPrefix) || id.startsWith(_accentSuffix)) {
+              store._colors[id] = row.c1 & 0xFFFFFFFF;
+            } else {
+              // Legacy accent: migrate to prefixed key.
+              store._colors['$_accentSuffix$id'] = row.c1 & 0xFFFFFFFF;
+            }
           } else {
-            // Legacy accent: migrate to prefixed key.
-            store._colors['$_accentSuffix$id'] = row.c1 & 0xFFFFFFFF;
+            final key =
+                (id.startsWith(_trioPrefix) || id.startsWith(_accentSuffix))
+                ? id
+                : '$_trioPrefix$id';
+            store._colors[key] = [
+              row.c1 & 0xFFFFFFFF,
+              row.c2! & 0xFFFFFFFF,
+              row.c3! & 0xFFFFFFFF,
+            ];
           }
-        } else {
-          final key =
-              (id.startsWith(_trioPrefix) || id.startsWith(_accentSuffix))
-              ? id
-              : '$_trioPrefix$id';
-          store._colors[key] = [
-            row.c1 & 0xFFFFFFFF,
-            row.c2! & 0xFFFFFFFF,
-            row.c3! & 0xFFFFFFFF,
-          ];
         }
       }
     } catch (_) {

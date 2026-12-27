@@ -9,7 +9,6 @@ import 'package:provider/provider.dart';
 import 'package:window_manager/window_manager.dart';
 
 import 'core/binaries.dart';
-import 'core/track.dart';
 import 'data/database.dart';
 import 'l10n/generated/app_localizations.dart';
 import 'services/audio_backend.dart';
@@ -45,7 +44,7 @@ import 'ui/widgets/scrup_toasts.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  MediaKit.ensureInitialized();
+  if (Binaries.isDesktop) MediaKit.ensureInitialized();
 
   // OS media controls: SMTC (Win), Now Playing (macOS), MPRIS (Linux).
   ScrupAudioHandler audioHandler;
@@ -114,13 +113,6 @@ Future<void> main() async {
     SystemChrome.setSystemUIOverlayStyle(_systemOverlayStyle);
   }
 
-  // Extrae (en segundo plano) la toolchain CPython/yt-dlp desde los assets
-  // nativos de Android. Las primeras búsquedas/descargas avisarán "yt-dlp no
-  // encontrado" hasta que termine (unos segundos).
-  if (Binaries.isMobile) {
-    unawaited(Binaries.ensureAndroidToolchain());
-  }
-
   final database = AppDatabase();
   try {
     await database.ensureFavoritesPlaylist();
@@ -185,7 +177,6 @@ Future<void> main() async {
   try {
     await settings.loadFullscreenSpectrumStyle();
   } catch (_) {}
-
   runApp(
     ScrupApp(
       database: database,
@@ -199,6 +190,13 @@ Future<void> main() async {
       authService: authService,
     ),
   );
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (Platform.isAndroid) {
+      Future<void>.delayed(const Duration(seconds: 2), () {
+        unawaited(Binaries.ensureAndroidToolchain());
+      });
+    }
+  });
 }
 
 Future<void> _restoreSession(
@@ -218,11 +216,7 @@ Future<void> _restoreSession(
         resume != null && resume.trackId == trackId ? resume.seconds : 0;
     final savedQueue = await settings.loadQueue();
     if (savedQueue != null && savedQueue.isNotEmpty) {
-      final tracks = <Track>[];
-      for (final id in savedQueue) {
-        final t = await db.getCachedTrack(id);
-        if (t != null) tracks.add(t);
-      }
+      final tracks = await db.getCachedTracks(savedQueue);
       if (tracks.isNotEmpty) {
         final index = (await settings.loadQueueIndex() ?? 0).clamp(
           0,

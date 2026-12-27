@@ -95,6 +95,11 @@ class _SearchViewState extends State<SearchView> {
         if (mounted) _searchFocus.requestFocus();
       });
     }
+    if ((widget.searchRequest?.value ?? '').trim().isNotEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _onExternalSearch();
+      });
+    }
     // Indicador de "en reproducción" en las filas de resultados
     final player = context.read<PlayerService>();
     _currentTrack = player.currentTrackValue;

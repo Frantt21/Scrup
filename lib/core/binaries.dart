@@ -682,6 +682,7 @@ class Binaries {
 
   static String? get ffmpegPath {
     if (_ffmpegPath != null) return _ffmpegPath;
+    if (Platform.isAndroid) return null;
     try {
       final env = Platform.environment['SCRUP_FFMPEG_PATH'];
       if (env != null && env.isNotEmpty) {
@@ -709,6 +710,7 @@ class Binaries {
   // Deno runtime for yt-dlp's JS-based extraction.
   static String? get denoPath {
     if (_denoPath != null) return _denoPath;
+    if (Platform.isAndroid) return null;
     final env = Platform.environment['SCRUP_DENO_PATH'];
     if (env != null && env.isNotEmpty) {
       _denoPath = env;

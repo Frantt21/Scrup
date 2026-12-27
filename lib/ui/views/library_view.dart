@@ -130,10 +130,6 @@ class _LibraryViewState extends State<LibraryView> {
       if (!mounted) return;
       setState(() => _counts = counts);
     });
-    _songsSub = db.watchAllTracks().listen((songs) {
-      if (!mounted) return;
-      setState(() => _songs = songs);
-    });
     final player = context.read<PlayerService>();
     _activePlaylistId = player.activePlaylistId.value;
     _activeTrackId = player.currentTrackValue?.id;
@@ -143,6 +139,14 @@ class _LibraryViewState extends State<LibraryView> {
     });
     _trackSub = player.currentTrack.listen((t) {
       if (mounted) setState(() => _activeTrackId = t?.id);
+    });
+  }
+
+  void _ensureSongsSubscribed() {
+    if (_songsSub != null) return;
+    _songsSub = context.read<AppDatabase>().watchAllTracks().listen((songs) {
+      if (!mounted) return;
+      setState(() => _songs = songs);
     });
   }
 
@@ -550,7 +554,10 @@ class _LibraryViewState extends State<LibraryView> {
               child: _LibraryTabChip(
                 label: label,
                 active: tab == _tab,
-                onTap: () => setState(() => _tab = tab),
+                onTap: () {
+                  if (tab == _LibraryTab.songs) _ensureSongsSubscribed();
+                  setState(() => _tab = tab);
+                },
               ),
             ),
         ],

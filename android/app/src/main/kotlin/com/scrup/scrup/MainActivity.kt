@@ -3,7 +3,6 @@ package com.scrup.scrup
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
-import android.util.Log
 import com.ryanheise.audioservice.AudioServiceActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodCall
@@ -14,7 +13,6 @@ class MainActivity : AudioServiceActivity() {
         private const val CHANNEL = "com.scrup.music.toolchain"
         private const val SAVE_CHANNEL = "com.scrup.scrup/save_image"
         private const val INSTALL_CHANNEL = "com.scrup.scrup/install"
-        private const val TAG = "Scrup"
     }
 
     private lateinit var ytDlpHandler: YtDlpHandler
@@ -79,14 +77,6 @@ class MainActivity : AudioServiceActivity() {
                 }
             }
 
-        // Initialize youtubedl-android on startup
-        Thread {
-            try {
-                ytDlpHandler.initAndUpdate()
-            } catch (e: Exception) {
-                Log.e(TAG, "Failed to init youtubedl-android", e)
-            }
-        }.start()
     }
 
     override fun onResume() {

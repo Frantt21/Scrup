@@ -64,6 +64,15 @@ void main() {
       expect(recientes.map((t) => t.id).toList(), ['a', 'b']);
     });
 
+    test('getCachedTracks conserva el orden y omite ids ausentes', () async {
+      await db.cacheTrack(Track(id: 'b', title: 'B', artist: 'X'));
+      await db.cacheTrack(Track(id: 'a', title: 'A', artist: 'Y'));
+
+      final tracks = await db.getCachedTracks(['a', 'missing', 'b', 'a']);
+
+      expect(tracks.map((t) => t.id).toList(), ['a', 'b', 'a']);
+    });
+
     test('persiste el álbum enriquecido y lo devuelve al leer', () async {
       final track = Track(
         id: 'alb1',

@@ -40,7 +40,9 @@ Color playlistAccent(BuildContext context, Playlist playlist, ThemeData theme) {
   final url = playlist.coverUrl;
   if (url != null && url.isNotEmpty) {
     final trio = context.read<PaletteCacheStore>().getTrio(url);
-    final accent = trio == null ? null : ArtworkPaletteService.accentFromTrio(trio);
+    final accent = trio == null
+        ? null
+        : ArtworkPaletteService.accentFromTrio(trio);
     if (accent != null) return accent;
   }
   // Sin paleta en caché se usa el acento por defecto de la APP, nunca
@@ -134,10 +136,6 @@ class _PlaylistsSidebarState extends State<PlaylistsSidebar> {
       if (!mounted) return;
       setState(() => _savedAlbums = albums);
     });
-    _songsSub = db.watchAllTracks().listen((songs) {
-      if (!mounted) return;
-      setState(() => _songs = songs);
-    });
     _player = context.read<PlayerService>();
     _activePlaylistId = _player.activePlaylistId.value;
     _playing = _player.isPlaying;
@@ -150,6 +148,14 @@ class _PlaylistsSidebarState extends State<PlaylistsSidebar> {
     _trackSub = _player.currentTrack.listen((t) {
       if (!mounted) return;
       setState(() => _activeTrackId = t?.id);
+    });
+  }
+
+  void _ensureSongsSubscribed() {
+    if (_songsSub != null) return;
+    _songsSub = context.read<AppDatabase>().watchAllTracks().listen((songs) {
+      if (!mounted) return;
+      setState(() => _songs = songs);
     });
   }
 
@@ -168,9 +174,9 @@ class _PlaylistsSidebarState extends State<PlaylistsSidebar> {
     final current = _player.currentTrackValue;
     final fromThis = current != null && _activePlaylistId == playlist.id;
     final isFav = current != null
-        ? (await db.playlistIdsContainingTrack(current.id)).contains(
-            await db.ensureFavoritesPlaylist(),
-          )
+        ? (await db.playlistIdsContainingTrack(
+            current.id,
+          )).contains(await db.ensureFavoritesPlaylist())
         : false;
     if (!mounted) return;
     final action = await showMenu<String>(
@@ -194,9 +200,7 @@ class _PlaylistsSidebarState extends State<PlaylistsSidebar> {
             icon: isFav
                 ? Icons.favorite_rounded
                 : Icons.favorite_border_rounded,
-            label: isFav
-                ? l10n.removeFromFavorites
-                : l10n.addToFavorites,
+            label: isFav ? l10n.removeFromFavorites : l10n.addToFavorites,
           ),
         if (!playlist.isFavorites)
           ContextMenuItem(
@@ -512,7 +516,7 @@ class _PlaylistsSidebarState extends State<PlaylistsSidebar> {
       if (await file.exists()) {
         try {
           await file.delete();
-    } catch (_) {}
+        } catch (_) {}
       }
     }
     if (widget.openPlaylistId == playlist.id) {
@@ -532,81 +536,86 @@ class _PlaylistsSidebarState extends State<PlaylistsSidebar> {
       onWidthDrag: widget.onWidthDrag,
       onWidthDragEnd: widget.onWidthDragEnd,
       child: Container(
-      width: widget.width ?? kSidebarWidth,
-      margin: const EdgeInsets.fromLTRB(12, 12, 0, 12),
-      // Sombra exterior (fuera del clip para que no se recorte)
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(18),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.45),
-            blurRadius: 28,
-            offset: const Offset(0, 12),
-          ),
-        ],
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(18),
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(18),
-            color: theme.colorScheme.surfaceContainerHighest.withValues(
-              alpha: 0.72,
+        width: widget.width ?? kSidebarWidth,
+        margin: const EdgeInsets.fromLTRB(12, 12, 0, 12),
+        // Sombra exterior (fuera del clip para que no se recorte)
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(18),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.45),
+              blurRadius: 28,
+              offset: const Offset(0, 12),
             ),
-          ),
-          child: Material(
-            color: Colors.transparent,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-              Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 12, 8, 8),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          l10n.library,
-                          style: theme.textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.w700,
+          ],
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(18),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(18),
+              color: theme.colorScheme.surfaceContainerHighest.withValues(
+                alpha: 0.72,
+              ),
+            ),
+            child: Material(
+              color: Colors.transparent,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 8, 8),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            l10n.library,
+                            style: theme.textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
                         ),
-                      ),
-                      // Acciones de cabecera: importar y crear (antes
-                      // vivían dentro del contenido como tiles/celdas).
-                      IconButton(
-                        icon: const Icon(Icons.sync_alt_rounded, size: 20),
-                        visualDensity: VisualDensity.compact,
-                        tooltip: l10n.importSpotify,
-                        onPressed: _importFromSpotify,
-                      ),
-                      IconButton(
-                        icon: const Icon(Icons.add_rounded, size: 22),
-                        visualDensity: VisualDensity.compact,
-                        tooltip: l10n.newPlaylist,
-                        onPressed: _createPlaylist,
-                      ),
-                      if (_section != _LibrarySection.songs)
-                        _ViewToggle(
-                          gridMode: _gridMode,
-                          onChanged: _toggleGridMode,
+                        // Acciones de cabecera: importar y crear (antes
+                        // vivían dentro del contenido como tiles/celdas).
+                        IconButton(
+                          icon: const Icon(Icons.sync_alt_rounded, size: 20),
+                          visualDensity: VisualDensity.compact,
+                          tooltip: l10n.importSpotify,
+                          onPressed: _importFromSpotify,
                         ),
-                    ],
+                        IconButton(
+                          icon: const Icon(Icons.add_rounded, size: 22),
+                          visualDensity: VisualDensity.compact,
+                          tooltip: l10n.newPlaylist,
+                          onPressed: _createPlaylist,
+                        ),
+                        if (_section != _LibrarySection.songs)
+                          _ViewToggle(
+                            gridMode: _gridMode,
+                            onChanged: _toggleGridMode,
+                          ),
+                      ],
+                    ),
                   ),
-                ),
-                // Tabs de sección: Todo / Playlists / Álbumes / Canciones.
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-                  child: _SectionTabs(
-                    section: _section,
-                    onChanged: (s) => setState(() => _section = s),
+                  // Tabs de sección: Todo / Playlists / Álbumes / Canciones.
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+                    child: _SectionTabs(
+                      section: _section,
+                      onChanged: (s) {
+                        if (s == _LibrarySection.songs) {
+                          _ensureSongsSubscribed();
+                        }
+                        setState(() => _section = s);
+                      },
+                    ),
                   ),
-                ),
-                Expanded(child: _buildBody(theme)),
-              ],
+                  Expanded(child: _buildBody(theme)),
+                ],
+              ),
             ),
           ),
         ),
-      ),
       ),
     );
   }
@@ -1009,81 +1018,81 @@ class _PlaylistRowState extends State<_PlaylistRow> {
             ? null
             : (d) => widget.onMenu!(d.globalPosition),
         child: Material(
-        color: widget.selected
-            ? theme.colorScheme.primary.withValues(alpha: 0.15)
-            : Colors.transparent,
-        borderRadius: BorderRadius.circular(10),
-        child: InkWell(
+          color: widget.selected
+              ? theme.colorScheme.primary.withValues(alpha: 0.15)
+              : Colors.transparent,
           borderRadius: BorderRadius.circular(10),
-          onTap: widget.onTap,
-          mouseCursor: SystemMouseCursors.click,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-            child: Row(
-              children: [
-                _thumb(theme),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Row(
-                        children: [
-                          Flexible(
-                            child: Text(
-                              playlist.name,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.titleSmall?.copyWith(
-                                fontWeight: FontWeight.w600,
-                                color: widget.selected
-                                    ? theme.colorScheme.primary
-                                    : (playlist.isFavorites
-                                          ? theme.colorScheme.primary
-                                          : theme.colorScheme.onSurface),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(10),
+            onTap: widget.onTap,
+            mouseCursor: SystemMouseCursors.click,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+              child: Row(
+                children: [
+                  _thumb(theme),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Row(
+                          children: [
+                            Flexible(
+                              child: Text(
+                                playlist.name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.titleSmall?.copyWith(
+                                  fontWeight: FontWeight.w600,
+                                  color: widget.selected
+                                      ? theme.colorScheme.primary
+                                      : (playlist.isFavorites
+                                            ? theme.colorScheme.primary
+                                            : theme.colorScheme.onSurface),
+                                ),
                               ),
                             ),
-                          ),
-                          if (widget.nowPlaying) ...[
-                            const SizedBox(width: 6),
-                            NowPlayingBars(
-                              active: widget.isPlaying,
-                              size: 11,
-                              color: playlistAccent(context, playlist, theme),
-                            ),
+                            if (widget.nowPlaying) ...[
+                              const SizedBox(width: 6),
+                              NowPlayingBars(
+                                active: widget.isPlaying,
+                                size: 11,
+                                color: playlistAccent(context, playlist, theme),
+                              ),
+                            ],
                           ],
-                        ],
-                      ),
-                      Text(
-                        AppLocalizations.of(context).songCount(widget.count),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
                         ),
-                      ),
-                    ],
-                  ),
-                ),
-                if (widget.showDelete)
-                  SizedBox(
-                    width: 32,
-                    child: _hovered
-                        ? IconButton(
-                            icon: const Icon(Icons.delete_rounded, size: 18),
-                            visualDensity: VisualDensity.compact,
-                            tooltip: AppLocalizations.of(context).delete,
+                        Text(
+                          AppLocalizations.of(context).songCount(widget.count),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodySmall?.copyWith(
                             color: theme.colorScheme.onSurfaceVariant,
-                            onPressed: widget.onDelete,
-                          )
-                        : null,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-              ],
+                  if (widget.showDelete)
+                    SizedBox(
+                      width: 32,
+                      child: _hovered
+                          ? IconButton(
+                              icon: const Icon(Icons.delete_rounded, size: 18),
+                              visualDensity: VisualDensity.compact,
+                              tooltip: AppLocalizations.of(context).delete,
+                              color: theme.colorScheme.onSurfaceVariant,
+                              onPressed: widget.onDelete,
+                            )
+                          : null,
+                    ),
+                ],
+              ),
             ),
           ),
         ),
-      ),
       ),
     );
   }
@@ -1342,9 +1351,7 @@ class _SectionTabs extends StatelessWidget {
       child: Row(
         children: [
           for (final (value, label) in labels)
-            Expanded(
-              child: _seg(context, value, label),
-            ),
+            Expanded(child: _seg(context, value, label)),
         ],
       ),
     );
@@ -1548,8 +1555,10 @@ class _SidebarResizeHandle extends StatelessWidget {
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
               onHorizontalDragUpdate: (d) {
-                final next = (width + d.delta.dx)
-                    .clamp(kSidebarMinWidth, kSidebarMaxWidth);
+                final next = (width + d.delta.dx).clamp(
+                  kSidebarMinWidth,
+                  kSidebarMaxWidth,
+                );
                 onWidthDrag?.call(next);
               },
               onHorizontalDragEnd: (_) => onWidthDragEnd?.call(),
@@ -1562,10 +1571,9 @@ class _SidebarResizeHandle extends StatelessWidget {
                       width: 2,
                       height: 48,
                       decoration: BoxDecoration(
-                        color: Theme.of(context)
-                            .colorScheme
-                            .primary
-                            .withValues(alpha: 0.0),
+                        color: Theme.of(
+                          context,
+                        ).colorScheme.primary.withValues(alpha: 0.0),
                         borderRadius: BorderRadius.circular(1),
                       ),
                     ),
